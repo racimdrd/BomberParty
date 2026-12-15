@@ -1,0 +1,497 @@
+#include "JeuGraphique.h"
+#include "JoueurHumain.h"
+#include "IA.h"
+#include "Bombe.h"
+#include "Obstacle.h"
+#include "Bonus.h"
+#include <iostream>
+#include <string>
+
+using namespace std;
+
+// ================= CHARGEMENT DES RESSOURCES =================
+
+SDL_Texture* JeuGraphique::chargerImage(const char* c) {
+    SDL_Surface* s = IMG_Load(c);
+    if (!s) {
+        cout << "ERREUR CHARGEMENT (" << c << ") : " << IMG_GetError() << endl;
+        return nullptr;
+    }
+    SDL_Texture* t = SDL_CreateTextureFromSurface(renderer, s);
+    if (!t) cout << "ERREUR TEXTURE (" << c << ") : " << SDL_GetError() << endl;
+    SDL_FreeSurface(s); 
+    return t;
+}
+
+JeuGraphique::JeuGraphique() {
+    window = SDL_CreateWindow("Bomberparty", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1700, 800, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
+    renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
+    SDL_RenderSetLogicalSize(renderer, 1700, 800);
+
+    IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG); 
+    TTF_Init();
+    police = TTF_OpenFont("data/police.ttf", 30);
+
+    if (Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, 2, 2048) < 0) {
+        cout << "Erreur SDL_mixer : " << Mix_GetError() << endl;
+    }
+
+    musiqueMenu = Mix_LoadMUS("data/audio/menu.mp3");
+    musiqueJeu = Mix_LoadMUS("data/audio/combat.mp3");
+    sonVictoire = Mix_LoadWAV("data/audio/victoire.wav");
+    sonDefaite = Mix_LoadWAV("data/audio/defaite.wav");
+    sonClic = Mix_LoadWAV("data/audio/clic.wav");
+    sonAchat = Mix_LoadWAV("data/audio/achat.wav");
+    sonExplosion = Mix_LoadWAV("data/audio/BruitExplosionBombe.wav");
+   
+
+    musiqueJeu = nullptr;
+    etatAudioActuel = -1; // Initialisation de la machine à états audio
+
+    // 1. Chargement des spritesheets d'entités
+    for (int i = 0; i < 6; i++) textures["joueur_" + to_string(i)] = chargerImage(("data/SpriteSheet/joueur_" + to_string(i) + ".png").c_str());
+    
+    for (int i = 0; i < 12; i++) {
+        SDL_Texture* texB = chargerImage(("data/SpriteSheet/bombe_" + to_string(i) + ".png").c_str());
+        if (texB) textures["bombe_" + to_string(i)] = texB;
+
+        textures["explosion_" + to_string(i)] = chargerImage((i == 0 ? "data/jeu/explosion_0.png" : "data/Boutique/explosion_" + to_string(i) + ".png").c_str());
+    }
+
+    // ==========================================
+    // 1.bis Chargement des textures contextuelles de l'IA
+    // ==========================================
+    const string themesIA[] = {"campagne", "desert", "fantome", "neige", "medieval", "robot"};
+    for (int i = 0; i < 6; i++) {
+        SDL_Texture* texIA = chargerImage(("data/SpriteSheet/IA" + themesIA[i] + "SS.png").c_str());
+        if (texIA) textures["ia_" + themesIA[i]] = texIA;
+    }
+
+    // 2. Chargement des ressources d'interface utilisateur (UI)
+    for (int i = 0; i < 6; i++) textures["icon_joueur_" + to_string(i)] = chargerImage(("data/jeu/joueur_" + to_string(i) + ".png").c_str());
+    for (int i = 0; i < 12; i++) {
+        string rep = (i == 0) ? "data/jeu/bombe_0.png" : "data/Boutique/bombe_" + to_string(i) + ".png";
+        textures["icon_bombe_" + to_string(i)] = chargerImage(rep.c_str());
+    }
+
+    // --- Textures génériques et indicateurs ---
+    textures["gameover"] = chargerImage("data/jeu/gameover.png"); 
+    textures["victoire"] = chargerImage("data/jeu/victoire.png");
+    textures["victoire_j1"] = chargerImage("data/jeu/victoireJ1.png"); 
+    textures["victoire_j2"] = chargerImage("data/jeu/victoireJ2.png"); 
+    textures["bonus_coeur"] = chargerImage("data/Inventaire/sante.png"); 
+    textures["bonus_bombe"] = chargerImage("data/Inventaire/bombe_plus.png");
+    textures["bonus_rayon"] = chargerImage("data/Inventaire/feu.png"); 
+    textures["bonus_bouclier"] = chargerImage("data/Inventaire/shield.png");
+    textures["malus_crane"] = chargerImage("data/Inventaire/tetedemort.png"); 
+    
+    // --- Éléments d'interface d'accueil --- 
+    textures["fond_menu"] = chargerImage("data/Fond/pagedaccueil.png");
+    textures["retour"] = chargerImage("data/retour.png");
+}
+
+JeuGraphique::~JeuGraphique() {
+    for (auto const& [nom, tex] : textures) if (tex) SDL_DestroyTexture(tex);
+    textures.clear();
+
+    if (musiqueMenu) Mix_FreeMusic(musiqueMenu);
+    if (musiqueJeu) Mix_FreeMusic(musiqueJeu);
+    
+    if (sonVictoire) Mix_FreeChunk(sonVictoire);
+    if (sonDefaite) Mix_FreeChunk(sonDefaite);
+    if (sonClic) Mix_FreeChunk(sonClic);
+    if (sonAchat) Mix_FreeChunk(sonAchat);
+    if (sonExplosion) Mix_FreeChunk(sonExplosion);
+    
+    Mix_CloseAudio();
+
+    SDL_DestroyRenderer(renderer); 
+    SDL_DestroyWindow(window);
+    if (police) TTF_CloseFont(police);
+    TTF_Quit(); 
+    IMG_Quit();
+}
+
+// ================= UTILITAIRES DE RENDU =================
+
+void JeuGraphique::dessinerTexte(const char* txt, int x, int y, SDL_Color c) {
+    if (!police) return; 
+    SDL_Surface* s = TTF_RenderText_Solid(police, txt, c);
+    SDL_Texture* t = SDL_CreateTextureFromSurface(renderer, s);
+    SDL_Rect r = { x, y, s->w, s->h };
+    SDL_RenderCopy(renderer, t, NULL, &r);
+    SDL_DestroyTexture(t); SDL_FreeSurface(s);
+}
+
+void JeuGraphique::dessinerSprite(SDL_Texture* tex, int x, int y, int w, int h, Uint8 r, Uint8 g, Uint8 b) {
+    SDL_Rect rect = { x, y, w, h };
+    if (tex) SDL_RenderCopy(renderer, tex, NULL, &rect);
+    else { 
+        SDL_SetRenderDrawColor(renderer, r, g, b, 255); 
+        SDL_RenderFillRect(renderer, &rect); 
+    }
+}
+
+int JeuGraphique::getAnimationFrame(int nbFrames, float vitesse) {
+    return (int)(SDL_GetTicks() / (1000.0f / vitesse)) % nbFrames;
+}
+
+void JeuGraphique::dessinerSpriteAnime(SDL_Texture* tex, int x, int y, int w, int h, int colonnes, int lignes, int frameX, int frameY) {
+    if (!tex) return;
+    int texW, texH;
+    SDL_QueryTexture(tex, NULL, NULL, &texW, &texH);
+    
+    int frameW = texW / colonnes;
+    int frameH = texH / lignes;
+
+    SDL_Rect src = { frameX * frameW, frameY * frameH, frameW, frameH }; 
+    SDL_Rect dest = { x, y, w, h }; 
+    SDL_RenderCopy(renderer, tex, &src, &dest);
+}
+
+void JeuGraphique::effacer() { 
+    SDL_SetRenderDrawColor(renderer, 20, 20, 50, 255); 
+    SDL_RenderClear(renderer); 
+}
+
+void JeuGraphique::afficher() { SDL_RenderPresent(renderer); }
+
+// ================= RENDU DES INTERFACES (UI) =================
+
+void JeuGraphique::dessinerLeMenu(const Jeu& jeu) {
+    const Menu& menu = jeu.getMenu();
+    const ProfilJoueur& profil = jeu.getProfil();
+
+    // ==========================================
+    // 0. Rendu de l'arrière-plan du menu
+    // ==========================================
+    if (textures.count("fond_menu") && textures["fond_menu"] != nullptr) {
+        // Application de la texture sur les dimensions logiques
+        dessinerSprite(textures["fond_menu"], 0, 0, 1700, 800, 255, 255, 255);
+        
+        // Application d'un filtre d'assombrissement (Overlay alpha)
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 160); 
+        SDL_Rect voile = { 0, 0, 1700, 800 };
+        SDL_RenderFillRect(renderer, &voile);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
+
+    // ==========================================
+    // 1. Rendu du titre contextuel
+    // ==========================================
+    dessinerTexte(menu.getTitreActuel().c_str(), 600, 150, {255, 215, 0, 255}); 
+
+    // Rendu des métriques monétaires (Boutique)
+    if (menu.getEtatMenu() == 3) {
+        dessinerTexte(("J1 : " + to_string(profil.getCreditsJ1()) + " C").c_str(), 100, 80, {255, 215, 0, 255});
+        dessinerTexte(("J2 : " + to_string(profil.getCreditsJ2()) + " C").c_str(), 1400, 80, {255, 215, 0, 255});
+    }
+    // Rendu des en-têtes (Inventaire)
+    else if (menu.getEtatMenu() == 8) {
+        dessinerTexte("INVENTAIRE J1", 350, 150, {255, 215, 0, 255});
+        dessinerTexte("INVENTAIRE J2", 1000, 150, {255, 215, 0, 255});
+    }
+
+    // ==========================================
+    // 2. Rendu des éléments interactifs (Boutons)
+    // ==========================================
+    for (const Bouton& btn : menu.getBoutons()) {
+        SDL_Color couleur = btn.estSurvole ? SDL_Color{255, 215, 0, 255} : SDL_Color{255, 255, 255, 255};
+
+        // Indication visuelle des états désactivés
+        if (menu.getEtatMenu() == 7 && btn.id >= 71 && btn.id <= 73) {
+            int slot = btn.id - 70;
+            if (!profil.sauvegardeExiste(slot)) {
+                couleur = {100, 100, 100, 255}; 
+            }
+        }
+
+        // --- Rendu des aperçus d'objets ---
+        if ((menu.getEtatMenu() == 3 || menu.getEtatMenu() == 8) && 
+            ((btn.id >= 100 && btn.id <= 221) || (btn.id >= 300 && btn.id <= 421))) {
+            
+            int joueur = (btn.id >= 400) ? 2 : (btn.id >= 300 ? 1 : (btn.id >= 200 ? 2 : 1));
+            int baseID = (btn.id >= 300) ? (joueur * 100 + 200) : (joueur * 100);
+            int cat = (btn.id >= baseID + 10) ? 1 : 0; 
+            int id = btn.id - baseID - (cat * 10); 
+            
+            string pre = (cat == 0) ? "icon_joueur_" : "icon_bombe_";
+            if (textures.count(pre + to_string(id))) {
+                dessinerSprite(textures[pre + to_string(id)], btn.x - 75, btn.y - 10, 60, 60, 255, 255, 255);
+            }
+        }
+        
+        // --- Rendu du contenu du bouton ---
+        if (btn.id == 98 || btn.id == 99) {
+            // Feedback visuel de survol (Hover)
+            if (btn.estSurvole) {
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(renderer, 255, 255, 255, 50);
+                SDL_Rect fondSurvol = { btn.x, btn.y, btn.w, btn.h };
+                SDL_RenderFillRect(renderer, &fondSurvol);
+                SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+            }
+            // Rendu de l'icône de retour
+            if (textures.count("retour")) {
+                dessinerSprite(textures["retour"], btn.x, btn.y, 50, 50, 255, 255, 255);
+            }
+        } else {
+            // Rendu textuel standard
+            dessinerTexte(btn.texte.c_str(), btn.x, btn.y, couleur);
+        }
+    }
+}
+
+// ================= ROUTINES DE RENDU DES ENTITÉS =================
+
+void JeuGraphique::dessinerUnObstacle(Obstacle* o, int px, int py) {
+    if (o->estDestructible()) {
+        int v = ((int)o->getX() * 7 + (int)o->getY() * 3) % 2; 
+        dessinerSprite(v == 0 ? textures["mur_destructible_1"] : textures["mur_destructible_2"], px, py, 50, 50, 255, 255, 255);
+    } else dessinerSprite(textures["mur_fixe"], px, py, 50, 50, 255, 255, 255);
+}
+
+void JeuGraphique::dessinerUnBonus(Bonus* b, int px, int py) {
+    int ty = b->getType();
+    SDL_Texture* tB[5] = { textures["malus_crane"], textures["bonus_coeur"], textures["bonus_bombe"], textures["bonus_rayon"], textures["bonus_bouclier"] };
+    dessinerSprite((ty >= 0 && ty <= 4) ? tB[ty] : tB[0], px, py, 40, 40, 255, 255, 255);
+}
+
+
+void JeuGraphique::dessinerUneBombe(Bombe* b, const Jeu& jeu, int px, int py) {
+    int idProprio = 1;
+    if (JoueurHumain* jh = dynamic_cast<JoueurHumain*>(b->getProprietaire())) idProprio = jh->getIdJoueur();
+    
+    // Déclenchement de l'effet visuel d'explosion
+    if (b->getTimer() < 0.5f) {
+        
+        // Verrou d'exécution unique pour l'effet sonore
+        if (!b->getSonJoue()) {
+            jouerSonExplosion();
+            b->marquerSonJoue(); 
+        }
+        
+        int idExplo = jeu.getProfil().getExploEquipe(idProprio);
+        dessinerExplosion(b, jeu.getMoteur(), textures["explosion_" + to_string(idExplo)]); 
+    }
+    else {
+ 
+        int idBombe = jeu.getProfil().getBombeEquipe(idProprio);
+        float tempsInitial = 3.0f; 
+        float ratio = 1.0f - (b->getTimer() / tempsInitial); 
+        int frameIndex = (int)(ratio * 15.0f);
+        if (frameIndex < 0) frameIndex = 0;
+        if (frameIndex > 15) frameIndex = 15;
+        dessinerSpriteAnime(textures["bombe_" + to_string(idBombe)], px, py, 55, 55, 4, 4, frameIndex % 4, frameIndex / 4);
+    }
+}
+void JeuGraphique::dessinerUnJoueur(JoueurHumain* jh, const Jeu& jeu, int& idHUD, int px, int py) {
+    int idJ = (idHUD == 1) ? 1 : 2;
+    SDL_Texture* tex = textures["joueur_" + to_string(jeu.getProfil().getSkinEquipe(idJ))];
+
+    int ligne = 1; 
+    if (jh->getRegard() == 1) ligne = 0;      
+    else if (jh->getRegard() == 0) ligne = 1; 
+    else if (jh->getRegard() == 2) ligne = 2; 
+    else if (jh->getRegard() == 3) ligne = 3; 
+
+    int colonne = 0; 
+    if (jh->getDirectionX() != 0 || jh->getDirectionY() != 0) {
+        colonne = 1 + getAnimationFrame(3, 8.0f); 
+    }
+
+    dessinerSpriteAnime(tex, px, py, 55, 55, 4, 4, colonne, ligne);
+    
+    if (idHUD == 1) dessinerHUD(jh, 0, 1, jeu.getProfil().getCreditsJ1());
+    else dessinerHUD(jh, 1475, 2, jeu.getProfil().getCreditsJ2());
+    idHUD++;
+}
+
+void JeuGraphique::dessinerExplosion(Bombe* b, const MoteurJeu& m, SDL_Texture* tex) {
+    dessinerSprite(tex, b->getX()*5+225, b->getY()*5+100, 55, 55, 255, 100, 0);
+    int dirs[4][2] = {{0,-1}, {0,1}, {-1,0}, {1,0}};
+    for (int d = 0; d < 4; d++) {
+        int taille = b->getFlamme(dirs[d][0], dirs[d][1], m); 
+        for (int k = 1; k <= taille; k++) {
+            dessinerSprite(tex, (b->getX() + dirs[d][0]*k*10)*5+225, (b->getY() + dirs[d][1]*k*10)*5+100, 55, 55, 255, 100, 0);
+        }
+    }
+}
+
+void JeuGraphique::dessinerHUD(JoueurHumain* j, int offsetX, int id, int credits) {
+    dessinerSprite(nullptr, offsetX, 0, 225, 800, 40, 40, 50); 
+    SDL_SetRenderDrawColor(renderer, 200, 200, 200, 255); 
+    SDL_RenderDrawLine(renderer, offsetX == 0 ? 225 : offsetX, 0, offsetX == 0 ? 225 : offsetX, 800); 
+    
+    SDL_Color blc={255,255,255,255}, jn={255,215,0,255};
+    dessinerTexte(("INV J" + to_string(id)).c_str(), offsetX + 20, 50, jn);
+
+    auto draw = [&](SDL_Texture* t, string v, int y) {
+        dessinerSprite(t, offsetX + 10, y, 50, 50, 255, 255, 255); 
+        dessinerTexte(v.c_str(), offsetX + 70, y + 10, blc);
+    };
+
+    draw(textures["bonus_coeur"], " x " + to_string(j->getPointsDeVie()), 150);
+    draw(textures["bonus_bombe"], " x " + to_string(j->getNbBombesMax()), 250);
+    draw(textures["bonus_rayon"], " x " + to_string(j->getPorteeBombe()), 350);
+    draw(textures["bonus_bouclier"], j->aBouclier() ? " OUI" : " NON", 450);
+    dessinerTexte(("CREDITS: " + to_string(credits)).c_str(), offsetX + 15, 600, jn);
+}
+
+// ================= RENDU DE LA SCÈNE DE JEU =================
+
+void JeuGraphique::dessinerLeJeu(const Jeu& jeu) {
+    dessinerSprite(textures["fond"], 225, 100, 1250, 600, 255, 255, 255); 
+    dessinerSprite(nullptr, 1475, 0, 225, 800, 40, 40, 50); // Zone d'interface latérale
+
+    int idHUD = 1;
+    const TableauDynamique& toutes = jeu.getMoteur().getToutesLesEntites();
+    
+    for(int i = 0; i < toutes.getTaille(); i++) {
+        Entite* e = toutes.getElement(i);
+        if (!e || e->estDetruit()) continue;
+        int px = e->getX() * 5 + 225, py = e->getY() * 5 + 100;
+
+        if (Obstacle* o = dynamic_cast<Obstacle*>(e)) dessinerUnObstacle(o, px, py);
+        else if (Bonus* b = dynamic_cast<Bonus*>(e)) dessinerUnBonus(b, px, py);
+        else if (Bombe* b = dynamic_cast<Bombe*>(e)) dessinerUneBombe(b, jeu, px, py);
+        else if (JoueurHumain* jh = dynamic_cast<JoueurHumain*>(e)) dessinerUnJoueur(jh, jeu, idHUD, px, py);
+        
+       // ==========================================
+        // Rendu du personnage non-joueur (IA)
+        // ==========================================
+        else if (IA* ia = dynamic_cast<IA*>(e)) {
+            string themeActuel = jeu.getMenu().getThemeActuel(); 
+            string cleTexIA = "ia_" + themeActuel; 
+
+            if (textures.count(cleTexIA) && textures[cleTexIA] != nullptr) {
+                
+                int dirIA = ia->getDirectionAnimation(); // Mapping des directions spatiales
+                int ligne = 1; // Ligne d'animation par défaut
+                
+                // Extraction de la frame cible selon le vecteur direction
+                if (dirIA == 3) ligne = 0;      
+                else if (dirIA == 0) ligne = 1; 
+                else if (dirIA == 2) ligne = 2; 
+                else if (dirIA == 1) ligne = 3; 
+
+                // Rendu de l'animation par découpage de la spritesheet
+                dessinerSpriteAnime(textures[cleTexIA], px, py, 55, 55, 4, 4, ia->getFrameAnimation(), ligne);
+            } else {
+                // Fallback : Rendu de sécurité sans animation
+                dessinerSprite(textures["ennemi"], px, py, 55, 55, 255, 255, 255);
+            }
+        }
+    }
+}
+
+
+void JeuGraphique::dessiner(const Jeu& jeu) {
+
+    if (jeu.getEtatJeu() == -1) return; 
+
+    // 1. Chargement dynamique des ressources contextuelles
+    if (themeCharge != jeu.getMenu().getThemeActuel()) {
+        chargerTheme(jeu.getMenu().getThemeActuel());
+        themeCharge = jeu.getMenu().getThemeActuel(); 
+    }
+
+    // 2. Routines de mise à jour du moteur audio
+    int etatJeu = jeu.getEtatJeu();
+    if (etatJeu == 1 && etatAudioActuel != 1) {
+        if (etatAudioActuel == 4) Mix_ResumeMusic(); 
+        else if (musiqueJeu) Mix_PlayMusic(musiqueJeu, -1);
+        else Mix_HaltMusic(); 
+        etatAudioActuel = 1;
+    } 
+    else if (etatJeu == 4 && etatAudioActuel != 4) {
+        Mix_PauseMusic(); 
+        etatAudioActuel = 4;
+    }
+    else if (etatJeu == 2 && etatAudioActuel != 2) {
+        Mix_HaltMusic(); 
+        int res = jeu.getResultatPartie();
+        if (res == 2 && sonDefaite) Mix_PlayChannel(-1, sonDefaite, 0);
+        else if ((res >= 1 && res <= 4) && res != 2 && sonVictoire) Mix_PlayChannel(-1, sonVictoire, 0);
+        etatAudioActuel = 2; 
+    }
+    else if ((etatJeu == 0 || etatJeu == 3) && etatAudioActuel != 0) {
+        if (musiqueMenu) Mix_PlayMusic(musiqueMenu, -1);
+        etatAudioActuel = 0;
+    }
+
+
+    // 3. Effacement et composition du buffer de rendu
+    effacer(); 
+
+    if (etatJeu == 0) {
+        dessinerLeMenu(jeu); 
+    } 
+    else {
+        dessinerLeJeu(jeu);
+        
+        if (etatJeu >= 2) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 190);
+            SDL_Rect v = { 0, 0, 1700, 800 }; 
+            SDL_RenderFillRect(renderer, &v);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+            if (etatJeu == 2) {
+                int res = jeu.getResultatPartie();
+                const char* imagesFin[] = {"", "victoire", "gameover", "victoire_j1", "victoire_j2"};
+                if (res >= 1 && res <= 4) dessinerSprite(textures[imagesFin[res]], 550, 225, 600, 350, 0, 0, 0);
+            } 
+            else if (etatJeu == 3 || etatJeu == 4) {
+                dessinerLeMenu(jeu);
+            }
+        }
+    }
+
+    afficher();
+}
+
+
+void JeuGraphique::chargerTheme(string nom) {
+    const string keys[] = {"fond", "mur_fixe", "mur_destructible_1", "mur_destructible_2", "ennemi"};
+    for(const string& k : keys) if(textures.count(k)) SDL_DestroyTexture(textures[k]);
+
+    struct T { string f, x, d1, d2, e; };
+    map<string, T> dico = {
+        {"campagne", {"data/Fond/Fondcampagne.png", "data/ObsFixe/ObsFixecampagne.png", "data/ObsDest/ObsDestcampagne.png", "data/ObsDest/ObsDestcampagne.png", "data/IA/IAcampagne.png"}},
+        {"desert",   {"data/Fond/Fonddesert.png",   "data/ObsFixe/ObsFixedesert.png",   "data/ObsDest/ObsDestdesert.png",   "data/ObsDest/ObsDestdesert.png",   "data/IA/IAdesert.png"}},
+        {"neige",    {"data/Fond/Fondneige.png",    "data/ObsFixe/ObsFixeneige.png",    "data/ObsDest/ObsDestneige.png",    "data/ObsDest/ObsDestneige.png",    "data/IA/IAglace.png"}},
+        {"medieval", {"data/Fond/Fondmedieval.png", "data/ObsFixe/ObsFixemedieval.png", "data/ObsDest/ObsDestmedieval1.png","data/ObsDest/ObsDestmedieval2.png","data/IA/IAmedieval.png"}},
+        {"robot",    {"data/Fond/Fondrobot.png",    "data/ObsFixe/ObsFixerobot.png",    "data/ObsDest/ObsDestrobot1.png",   "data/ObsDest/ObsDestrobot2.png",   "data/IA/IArobot.png"}},
+        {"fantome",  {"data/Fond/Fondfantome.png",  "data/ObsFixe/ObsFixefantome.png",  "data/ObsDest/ObsDestfantome1.png", "data/ObsDest/ObsDestfantome2.png", "data/IA/IAfantome.png"}}
+    };
+
+    if (dico.count(nom)) {
+        T c = dico[nom];
+        textures["fond"] = chargerImage(c.f.c_str());
+        textures["mur_fixe"] = chargerImage(c.x.c_str());
+        textures["mur_destructible_1"] = chargerImage(c.d1.c_str());
+        textures["mur_destructible_2"] = chargerImage(c.d2.c_str());
+        textures["ennemi"] = chargerImage(c.e.c_str());
+
+        if (musiqueJeu) Mix_FreeMusic(musiqueJeu);
+        musiqueJeu = Mix_LoadMUS(("data/audio/" + nom + ".mp3").c_str());
+    }
+}
+
+void JeuGraphique::jouerSonClic() {
+    if (sonClic) Mix_PlayChannel(-1, sonClic, 0);
+}
+
+void JeuGraphique::jouerSonAchat() {
+    if (sonAchat) Mix_PlayChannel(-1, sonAchat, 0); 
+}
+
+void JeuGraphique::jouerSonExplosion() {
+    if (sonExplosion) Mix_PlayChannel(-1, sonExplosion, 0);
+    else {
+        // Traitement d'erreur d'allocation audio
+        cout << "ERREUR : Impossible de jouer, le son est NULL (pas chargé) !" << endl;
+    }
+}

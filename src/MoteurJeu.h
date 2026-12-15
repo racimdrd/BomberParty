@@ -1,0 +1,129 @@
+/**
+ * @file MoteurJeu.h
+ * @brief Déclaration de la classe MoteurJeu, gérant la physique et les règles d'une partie.
+ */
+
+#ifndef MOTEURJEU_H
+#define MOTEURJEU_H
+
+#include "TableauDynamique.h"
+#include "JoueurHumain.h"
+#include "Evenement.h"
+#include "Rectangle.h"
+
+/**
+ * @class MoteurJeu
+ * @brief Le cœur de la boucle de gameplay (La Physique et la Logique).
+ * * Il possède TOUTES les entités de la carte via un TableauDynamique.
+ * Il vérifie les collisions, déplace les joueurs, gère les explosions 
+ * et nettoie la mémoire des entités détruites.
+ */
+class MoteurJeu {
+private:
+    TableauDynamique toutesLesEntites; ///< L'unique conteneur mémoire possédant toutes les entités de la partie.
+
+    JoueurHumain* joueurPrincipal;  ///< Pointeur de commodité vers le Joueur 1.
+    JoueurHumain* joueurSecondaire; ///< Pointeur de commodité vers le Joueur 2.
+    bool partieTerminee;            ///< Drapeau indiquant si le jeu est fini (victoire/défaite).
+    int modeActuel;                 ///< Identifiant du mode de jeu en cours (ex: JcE, JcJ).
+
+    /**
+     * @brief Lit le fichier texte du niveau et génère les murs correspondants.
+     */
+    void genererGrille();
+
+    /**
+     * @brief Instancie les joueurs ou l'IA en fonction du mode de jeu choisi.
+     * @param modeJeu Identifiant du mode.
+     */
+    void genererActeurs(int modeJeu);
+    
+    /**
+     * @brief Applique les commandes physiques à un joueur spécifique.
+     * @param joueur Pointeur vers le joueur à contrôler.
+     * @param ev Les événements clavier.
+     * @param veutPoserBombe true si le joueur a pressé sa touche d'action.
+     * @param seDeplace true si le joueur presse une touche directionnelle.
+     */
+    void gererActionJoueur(JoueurHumain* joueur, const Evenement& ev, bool veutPoserBombe, bool seDeplace);
+    
+    /**
+     * @brief Vérifie si un joueur marche sur un bonus et déclenche son effet.
+     */
+    void gererRamassageBonus();
+
+    /**
+     * @brief Appelle la fonction mettreAJour() de toutes les entités vivantes.
+     */
+    void mettreAJourMobiles();
+
+    /**
+     * @brief Supprime définitivement de la mémoire toutes les entités marquées "estDetruitFlag = true".
+     */
+    void nettoyerEntitesMortes();
+
+public:
+    /**
+     * @brief Constructeur par défaut.
+     */
+    MoteurJeu();
+
+    /**
+     * @brief Destructeur. Vide et détruit proprement toutes les entités.
+     */
+    ~MoteurJeu();
+
+    /**
+     * @brief Nettoie la mémoire et génère une toute nouvelle carte prête à jouer.
+     * @param modeJeu Le mode de jeu choisi pour la nouvelle partie.
+     */
+    void initialiserCarte(int modeJeu);
+
+    /**
+     * @brief Fonction maître exécutée à chaque frame pour faire avancer la physique du jeu.
+     * @param ev Les événements matériels (clavier).
+     */
+    void update(const Evenement& ev);
+
+    /**
+     * @brief Évalue si les conditions de victoire/défaite sont remplies.
+     * @return 0 si la partie continue, 1 pour Victoire J1, 2 pour Match Nul/GameOver, 3 pour Victoire J2.
+     */
+    int getEtatPartie() const;
+
+    /**
+     * @brief Injecte une nouvelle entité allouée dynamiquement (new) dans la partie.
+     * @param nouvelleEntite Pointeur vers l'entité à ajouter.
+     */
+    void ajouterEntite(Entite* nouvelleEntite);
+    
+    /**
+     * @brief Vérifie si un rectangle entre en collision avec un élément solide de la carte.
+     * @param rectA_Tester La hitbox que l'on souhaite vérifier.
+     * @param entiteIgnoree Entité à ignorer (pour éviter qu'elle n'entre en collision avec elle-même).
+     * @param ancienneHitbox La position précédente, permettant la gestion spéciale de la sortie d'une bombe posée.
+     * @return true si une collision bloquante est détectée, false sinon.
+     */
+    bool testerCollisions(const Rectangle& rectA_Tester, const Entite* entiteIgnoree = nullptr, const Rectangle* ancienneHitbox = nullptr) const;    
+    
+    /**
+     * @brief Récupère le mode de jeu actuel.
+     * @return Le mode de jeu en entier.
+     */
+    int getModeActuel() const { return modeActuel; }
+    
+    /**
+     * @brief Récupère la liste complète des entités (pour l'affichage graphique par exemple).
+     * @return Référence constante vers le TableauDynamique.
+     */
+    const TableauDynamique& getToutesLesEntites() const { return toutesLesEntites; }
+
+    /**
+     * @brief Récupère le joueur 1.
+     * @return Pointeur vers le JoueurHumain.
+     */
+    JoueurHumain* getJoueurPrincipal() const { return joueurPrincipal; }
+
+};
+
+#endif

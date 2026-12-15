@@ -1,0 +1,14 @@
+# Exécutables et Objets
+obj/
+bin/*
+!bin/.gitkeep
+
+# Fichiers de sauvegarde
+data/sauvegardes/*.txt
+
+# Documentation générée par Doxygen (régénérable via `doxygen`)
+doc/html/
+doc/latex/
+
+# Système macOS
+.DS_Store

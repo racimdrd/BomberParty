@@ -1,0 +1,108 @@
+/**
+ * @file IA.h
+ * @brief Déclaration de la classe IA, contrôlant les ennemis gérés par l'ordinateur.
+ */
+
+#ifndef IA_H
+#define IA_H
+
+#include "Personnage.h"
+#include <vector>
+#include <chrono>
+
+class JoueurHumain;
+class MoteurJeu;
+class Bombe;
+
+/**
+ * @class IA
+ * @brief Personnage non-joueur doté d'une prise de décision autonome.
+ * * L'IA utilise l'algorithme A* (A-Star) pour naviguer sur la carte, 
+ * esquiver les bombes et poursuivre les cibles humaines.
+ */
+class IA : public Personnage {
+private:
+    int niveau;                 ///< Niveau de difficulté ou de comportement de l'IA.
+    MoteurJeu* leMoteur;        ///< Référence au moteur de jeu pour observer l'environnement.
+    int compteurReflexion;      ///< Compteur limitant la fréquence de calcul de l'IA pour économiser le processeur.
+    std::chrono::time_point<std::chrono::steady_clock> dernierTemps; ///< Mémorise la dernière fois que l'IA a pris une décision.
+    std::vector<Vecteur2D> historiquePositions; ///< Mémorise les 5 dernières positions pour éviter les allers-retours.
+
+    /**
+     * @brief Calcule le chemin optimal vers une cible en utilisant l'algorithme A*.
+     * @param cible Pointeur vers le joueur cible.
+     * @param grille La grille mentale actuelle de la carte.
+     * @return Le Vecteur2D représentant la prochaine case idéale où se déplacer.
+     */
+    Vecteur2D calculerCheminAStar(JoueurHumain* cible, const std::vector<std::vector<int>>& grille);
+    
+    // Les 4 fonctions du cerveau de l'IA
+
+    /**
+     * @brief Génère une matrice 2D représentant les obstacles de la carte.
+     * @return Un tableau 2D d'entiers (0 = vide, 1 = destructible, 2 = indestructible).
+     */
+    std::vector<std::vector<int>> construireGrilleMentale() const;
+
+    /**
+     * @brief Scanne l'environnement pour trouver une bombe menaçant l'IA.
+     * @return Pointeur vers la bombe dangereuse, ou nullptr s'il n'y a pas de danger.
+     */
+    Bombe* detecterDangerImminent() const;
+
+    /**
+     * @brief Détermine la direction pour fuir une bombe repérée.
+     * @param danger Pointeur vers la bombe à fuir.
+     * @param grille La grille mentale de la carte.
+     * @return true si l'IA a trouvé une échappatoire.
+     */
+    bool tenterSurvie(Bombe* danger, const std::vector<std::vector<int>>& grille);
+
+    /**
+     * @brief Dirige l'IA vers un joueur et pose une bombe si elle est à portée.
+     * @param cible Pointeur vers le JoueurHumain ciblé.
+     * @param grille La grille mentale de la carte.
+     */
+    void chasserCible(JoueurHumain* cible, const std::vector<std::vector<int>>& grille);
+
+    // Variables liées à l'animation graphique
+    int directionAnimation; ///< Orientation de l'IA (0: Bas, 1: Gauche, 2: Droite, 3: Haut).
+    int frameAnimation;     ///< Index de la colonne (frame) actuelle de l'animation.
+    int timerAnimation;     ///< Compteur pour réguler la vitesse de défilement des frames.
+    int maxFrames;          ///< Nombre total de frames dans la spritesheet pour une direction.
+
+public:
+    /**
+     * @brief Constructeur de l'Intelligence Artificielle.
+     * @param position Position de départ de l'IA.
+     * @param dimension Taille de la hitbox de l'IA.
+     * @param vit Vitesse de déplacement.
+     * @param niv Niveau d'intelligence/agressivité.
+     * @param moteur Pointeur vers le moteur principal du jeu.
+     */
+    IA(Vecteur2D position, Vecteur2D dimension, float vit, int niv, MoteurJeu* moteur);
+
+    /**
+     * @brief Met à jour l'état de l'IA (animation, déplacement, cycle de réflexion).
+     */
+    void mettreAJour() override;
+
+    /**
+     * @brief Évalue la situation de la carte et décide du prochain état (Fuite ou Chasse).
+     */
+    void calculerDecision();
+
+    /**
+     * @brief Récupère l'orientation actuelle de l'IA pour l'affichage graphique.
+     * @return L'entier correspondant à la direction.
+     */
+    int getDirectionAnimation() const { return directionAnimation; }
+
+    /**
+     * @brief Récupère l'image exacte (frame) de l'animation en cours.
+     * @return L'index de la frame d'animation.
+     */
+    int getFrameAnimation() const { return frameAnimation; }
+};
+
+#endif
