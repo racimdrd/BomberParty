@@ -1,6 +1,12 @@
 # Compilateur et options
 CXX = g++
-CXXFLAGS = -Wall -Wextra -std=c++17 -g $(shell sdl2-config --cflags) -I/opt/homebrew/include
+
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+    EXTRA_INC = -I/opt/homebrew/include
+endif
+
+CXXFLAGS = -Wall -Wextra -std=c++17 -g $(shell sdl2-config --cflags) $(EXTRA_INC)
 LDFLAGS = $(shell sdl2-config --libs) -lSDL2_image -lSDL2_ttf -lSDL2_mixer
 
 # Dossiers
@@ -46,7 +52,7 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
 # Nettoyage complet
 clean:
 	rm -rf $(OBJ_DIR)
-	rm -rf $(BIN_DIR)
+	rm -f $(BIN_DIR)/bomberparty $(BIN_DIR)/bomberparty_txt
 
 # Nettoyage des exécutables racines si ils existent encore
 veryclean: clean
