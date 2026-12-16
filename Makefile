@@ -24,7 +24,7 @@ FILES_COMMUN = Bombe.cpp Bonus.cpp Entite.cpp Evenement.cpp IA.cpp Jeu.cpp \
 FILES_GRAPH = Application.cpp JeuGraphique.cpp main_sdl.cpp
 
 # Fichiers spécifiques au mode texte
-FILES_TXT = JeuModeTexte.cpp main_txt.cpp winTxt.cpp txtJeu.cpp
+FILES_TXT = main_txt.cpp winTxt.cpp txtJeu.cpp
 
 # Transformation des .cpp en .o (avec le préfixe du dossier obj)
 OBJS_COMMUN = $(addprefix $(OBJ_DIR)/, $(FILES_COMMUN:.cpp=.o))
@@ -34,10 +34,18 @@ OBJS_TXT    = $(addprefix $(OBJ_DIR)/, $(FILES_TXT:.cpp=.o))
 # Cibles principales
 all: $(BIN_DIR)/bomberparty $(BIN_DIR)/bomberparty_txt
 
+test: $(BIN_DIR)/bomberparty_test
+	./$(BIN_DIR)/bomberparty_test
+
 # Règle pour l'exécutable Graphique (SDL)
 $(BIN_DIR)/bomberparty: $(OBJS_COMMUN) $(OBJS_GRAPH)
 	@mkdir -p $(BIN_DIR)
 	$(CXX) $(OBJS_COMMUN) $(OBJS_GRAPH) -o $@ $(LDFLAGS)
+
+# Règle pour l'exécutable de tests
+$(BIN_DIR)/bomberparty_test: $(SRC_DIR)/main_test.cpp $(OBJS_COMMUN)
+	@mkdir -p $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $(SRC_DIR)/main_test.cpp $(OBJS_COMMUN) -o $@
 
 # Règle pour l'exécutable Texte
 $(BIN_DIR)/bomberparty_txt: $(OBJS_COMMUN) $(OBJS_TXT)
@@ -52,10 +60,10 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
 # Nettoyage complet
 clean:
 	rm -rf $(OBJ_DIR)
-	rm -f $(BIN_DIR)/bomberparty $(BIN_DIR)/bomberparty_txt
+	rm -f $(BIN_DIR)/bomberparty $(BIN_DIR)/bomberparty_txt $(BIN_DIR)/bomberparty_test
 
 # Nettoyage des exécutables racines si ils existent encore
 veryclean: clean
 	rm -f bomberparty bomberparty_txt
 
-.PHONY: all clean veryclean
+.PHONY: all test clean veryclean

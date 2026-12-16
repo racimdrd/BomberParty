@@ -53,6 +53,10 @@ Placez-vous à la racine du projet dans un terminal :
 ```
 make
 ```
+* Pour compiler et exécuter les tests :
+```
+make test
+```
 * Pour lancer le jeu (Mode graphique SDL2) :
 ```
 ./bin/bomberparty
@@ -71,7 +75,8 @@ Le but est de survivre en posant des bombes pour détruire les obstacles et éli
 * **Joueur 1** : Déplacement `Z, Q, S, D` | Bombe `Espace`.
 * **Joueur 2** : Déplacement `Flèches` | Bombe `Entrée`.
 * **Souris** : Utilisée pour naviguer dans les menus.
-* **Quitter** : Touche `Échap` ou fermeture de la fenêtre.
+* **Pause** : Touche `Échap` ou `P`.
+* **Quitter** : Touche `X` ou fermeture de la fenêtre.
 
 ---
 
