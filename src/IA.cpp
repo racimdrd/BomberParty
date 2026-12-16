@@ -1,12 +1,16 @@
 #include "IA.h"
 #include "MoteurJeu.h"
 #include "Bombe.h"
+#include "Bonus.h"
 #include "JoueurHumain.h"
 #include "Obstacle.h"
+#include <algorithm>
 #include <iostream>
 #include <cstdlib>
 #include <cmath> 
 #include <chrono> 
+#include <limits>
+#include <queue>
 #include <vector>
 
 using namespace std;
@@ -15,9 +19,31 @@ using namespace std;
 inline int grille(float p) { return round(p / 10.0f); }
 inline float dist(float x1, float y1, float x2, float y2) { return sqrt(pow(x2 - x1, 2) + pow(y2 - y1, 2)); }
 
-IA::IA(Vecteur2D position, Vecteur2D dimension, float vit, int niv, MoteurJeu* moteur)
-    : Personnage(position, dimension, vit) {
-    niveau = niv;
+namespace {
+constexpr float TAILLE_CASE_IA = 10.0f;
+constexpr float MARGE_SECURITE_FUITE = 0.5f;
+}
+
+ParametresIA IA::parametresPour(DifficulteIA difficulte) {
+    switch (difficulte) {
+        case DifficulteIA::FACILE:
+            return {chrono::milliseconds(600), 25, 35, 40, 0,
+                    16.0f, 30.0f, 5.0f, false, false};
+        case DifficulteIA::DIFFICILE:
+            return {chrono::milliseconds(80), 0, 100, 100, 0,
+                    30.0f, 30.0f, 20.0f, true, true};
+        case DifficulteIA::NORMAL:
+        default:
+            return {chrono::milliseconds(250), 0, 100, 100, 5,
+                    22.0f, 30.0f, 15.0f, false, false};
+    }
+}
+
+IA::IA(Vecteur2D position, Vecteur2D dimension, float vit, MoteurJeu* moteur,
+       DifficulteIA difficulte)
+    : Personnage(position, dimension, vit),
+      difficulte(difficulte),
+      parametres(parametresPour(difficulte)) {
     leMoteur = moteur;
     dernierTemps = chrono::steady_clock::now();
     decisionInitialisee = false;
@@ -97,15 +123,19 @@ void IA::mettreAJour() {
     // ==========================================
     auto t = chrono::steady_clock::now();
     if (!decisionInitialisee
-        || chrono::duration_cast<chrono::milliseconds>(t - dernierTemps).count() >= 100) {
+        || t - dernierTemps >= parametres.intervalleDecision) {
         dernierTemps = t;
         decisionInitialisee = true;
         calculerDecision();
     }
 }
 
-Vecteur2D IA::calculerCheminAStar(JoueurHumain* cible, const vector<vector<int>>& G) {
-    int sX = grille(pos.x), sY = grille(pos.y), tX = grille(cible->getX()), tY = grille(cible->getY());
+Vecteur2D IA::calculerCheminAStar(int tX, int tY, const vector<vector<int>>& G) {
+    int sX = grille(pos.x), sY = grille(pos.y);
+    if (sX < 0 || sX >= 25 || sY < 0 || sY >= 12
+        || tX < 0 || tX >= 25 || tY < 0 || tY >= 12 || G[tX][tY] == 2) {
+        return Vecteur2D(-1.0f, -1.0f);
+    }
     if (sX == tX && sY == tY) return Vecteur2D(pos.x, pos.y);
 
     struct Node { bool ferme=false; int g=9999, f=9999, pX=-1, pY=-1; };
@@ -173,7 +203,7 @@ vector<vector<int>> IA::construireGrilleMentale() const {
     return G;
 }
 
-Bombe* IA::detecterDangerImminent() const {
+Bombe* IA::detecterDangerImminent(const vector<vector<int>>& G) const {
     int iaX = grille(pos.x), iaY = grille(pos.y);
     float centreX = pos.x + dim.x / 2.0f;
     float centreY = pos.y + dim.y / 2.0f;
@@ -181,15 +211,213 @@ Bombe* IA::detecterDangerImminent() const {
     
     for (int i=0; i<toutes.getTaille(); i++) {
         if (Bombe* b = dynamic_cast<Bombe*>(toutes.getElement(i))) {
-            if (!b->estDetruit() && (iaX == grille(b->getX()) || iaY == grille(b->getY()))) {
+            if (b->estDetruit()) continue;
+
+            if (parametres.anticipationExplosion) {
+                if (caseMenaceeParBombe(b, iaX, iaY, G)) return b;
+            } else if (iaX == grille(b->getX()) || iaY == grille(b->getY())) {
                 if (dist(b->getX() + 5.0f, b->getY() + 5.0f, centreX, centreY)
-                    < b->getRayon() * 10.0f + 15.0f) {
+                    < b->getRayon() * 10.0f + parametres.margeDetectionDanger) {
                     return b;
                 }
             }
         }
     }
     return nullptr; 
+}
+
+bool IA::caseMenaceeParBombe(const Bombe* bombe, int caseX, int caseY,
+                             const vector<vector<int>>& G) const {
+    int bombeX = grille(bombe->getX());
+    int bombeY = grille(bombe->getY());
+    int dx = caseX - bombeX;
+    int dy = caseY - bombeY;
+    if (dx != 0 && dy != 0) return false;
+
+    int distance = abs(dx) + abs(dy);
+    if (distance > bombe->getRayon()) return false;
+
+    int pasX = (dx > 0) - (dx < 0);
+    int pasY = (dy > 0) - (dy < 0);
+    for (int etape = 1; etape < distance; etape++) {
+        int x = bombeX + pasX * etape;
+        int y = bombeY + pasY * etape;
+        if (x < 0 || x >= 25 || y < 0 || y >= 12 || G[x][y] != 0) return false;
+    }
+    return true;
+}
+
+void IA::ajouterExplosionALaCarte(vector<vector<float>>& delais,
+                                  const vector<vector<int>>& G,
+                                  int bombeX, int bombeY, int portee,
+                                  float tempsAvantExplosion) const {
+    if (bombeX < 0 || bombeX >= 25 || bombeY < 0 || bombeY >= 12) return;
+    delais[bombeX][bombeY] = min(delais[bombeX][bombeY], tempsAvantExplosion);
+
+    const int dx[] = {0, 0, -1, 1};
+    const int dy[] = {-1, 1, 0, 0};
+    for (int direction = 0; direction < 4; direction++) {
+        for (int etape = 1; etape <= portee; etape++) {
+            int x = bombeX + dx[direction] * etape;
+            int y = bombeY + dy[direction] * etape;
+            if (x < 0 || x >= 25 || y < 0 || y >= 12 || G[x][y] == 2) break;
+
+            int etatCase = G[x][y];
+            delais[x][y] = min(delais[x][y], tempsAvantExplosion);
+            if (etatCase == 1) break;
+        }
+    }
+}
+
+vector<vector<float>> IA::construireCarteMenaces(const vector<vector<int>>& G) const {
+    vector<vector<float>> delais(25, vector<float>(12, numeric_limits<float>::infinity()));
+    const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
+    for (int i = 0; i < toutes.getTaille(); i++) {
+        if (Bombe* bombe = dynamic_cast<Bombe*>(toutes.getElement(i))) {
+            if (!bombe->estDetruit()) {
+                ajouterExplosionALaCarte(delais, G, grille(bombe->getX()),
+                                         grille(bombe->getY()), bombe->getRayon(),
+                                         bombe->getTimer());
+            }
+        }
+    }
+    return delais;
+}
+
+bool IA::hitboxMenacee(const vector<vector<float>>& delais) const {
+    Rectangle hitbox = getHitbox();
+    for (int x = 0; x < 25; x++) {
+        for (int y = 0; y < 12; y++) {
+            if (isfinite(delais[x][y])
+                && hitbox.intersecte(Rectangle(x * TAILLE_CASE_IA, y * TAILLE_CASE_IA,
+                                               TAILLE_CASE_IA, TAILLE_CASE_IA))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool IA::trouverCaseSure(const vector<vector<int>>& G,
+                         const vector<vector<float>>& delais,
+                         Vecteur2D& prochaineCase, int& nombrePas,
+                         float margeSecurite) const {
+    int departX = grille(pos.x), departY = grille(pos.y);
+    if (departX < 0 || departX >= 25 || departY < 0 || departY >= 12 || vitesse <= 0.0f) {
+        return false;
+    }
+
+    vector<vector<float>> delaisFuite = delais;
+    Rectangle hitbox = getHitbox();
+    for (int x = 0; x < 25; x++) {
+        for (int y = 0; y < 12; y++) {
+            if (isfinite(delais[x][y])
+                && hitbox.intersecte(Rectangle(x * TAILLE_CASE_IA, y * TAILLE_CASE_IA,
+                                               TAILLE_CASE_IA, TAILLE_CASE_IA))) {
+                delaisFuite[departX][departY] = min(
+                    delaisFuite[departX][departY], delais[x][y]);
+            }
+        }
+    }
+
+    vector<vector<int>> grilleFuite = G;
+    const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
+    for (int i = 0; i < toutes.getTaille(); i++) {
+        Personnage* autre = dynamic_cast<Personnage*>(toutes.getElement(i));
+        if (!autre || autre == this || autre->estDetruit()) continue;
+        int x = grille(autre->getX()), y = grille(autre->getY());
+        if (x >= 0 && x < 25 && y >= 0 && y < 12
+            && (x != departX || y != departY)) {
+            grilleFuite[x][y] = 2;
+        }
+    }
+
+    if (!isfinite(delaisFuite[departX][departY])) {
+        prochaineCase = Vecteur2D(pos.x, pos.y);
+        nombrePas = 0;
+        return true;
+    }
+
+    struct Noeud {
+        int x;
+        int y;
+        int pas;
+        int premierX;
+        int premierY;
+    };
+    queue<Noeud> file;
+    vector<vector<bool>> visite(25, vector<bool>(12, false));
+    file.push({departX, departY, 0, departX, departY});
+    visite[departX][departY] = true;
+
+    const int dx[] = {1, -1, 0, 0};
+    const int dy[] = {0, 0, 1, -1};
+    const float tempsParCase = TAILLE_CASE_IA / vitesse;
+    const float correctionDepart = 5.0f / vitesse;
+    while (!file.empty()) {
+        Noeud courant = file.front();
+        file.pop();
+
+        for (int direction = 0; direction < 4; direction++) {
+            int x = courant.x + dx[direction];
+            int y = courant.y + dy[direction];
+            if (x < 0 || x >= 25 || y < 0 || y >= 12
+                || visite[x][y] || grilleFuite[x][y] != 0) {
+                continue;
+            }
+
+            int pas = courant.pas + 1;
+            float tempsSortieCourant = pas * tempsParCase + correctionDepart + margeSecurite;
+            if (isfinite(delaisFuite[courant.x][courant.y])
+                && tempsSortieCourant >= delaisFuite[courant.x][courant.y]) {
+                continue;
+            }
+
+            float tempsSortieCase = (pas + 1) * tempsParCase
+                + correctionDepart + margeSecurite;
+            if (isfinite(delaisFuite[x][y]) && tempsSortieCase >= delaisFuite[x][y]) continue;
+
+            int premierX = courant.pas == 0 ? x : courant.premierX;
+            int premierY = courant.pas == 0 ? y : courant.premierY;
+            visite[x][y] = true;
+            if (!isfinite(delaisFuite[x][y])) {
+                prochaineCase = Vecteur2D(
+                    premierX * TAILLE_CASE_IA + (TAILLE_CASE_IA - dim.x) / 2.0f,
+                    premierY * TAILLE_CASE_IA + (TAILLE_CASE_IA - dim.y) / 2.0f);
+                nombrePas = pas;
+                return true;
+            }
+            file.push({x, y, pas, premierX, premierY});
+        }
+    }
+    return false;
+}
+
+bool IA::calculerFuiteApresPose(int bombeX, int bombeY,
+                                Vecteur2D& prochaineCase) const {
+    vector<vector<int>> G = construireGrilleMentale();
+    int departX = grille(pos.x), departY = grille(pos.y);
+    if (departX < 0 || departX >= 25 || departY < 0 || departY >= 12
+        || G[departX][departY] != 0 || getTempsExplosion() <= MARGE_SECURITE_FUITE) {
+        return false;
+    }
+
+    const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
+    for (int i = 0; i < toutes.getTaille(); i++) {
+        Personnage* autre = dynamic_cast<Personnage*>(toutes.getElement(i));
+        if (autre && autre != this && !autre->estDetruit()
+            && getHitbox().intersecte(autre->getHitbox())) {
+            return false;
+        }
+    }
+
+    vector<vector<float>> delais = construireCarteMenaces(G);
+    if (hitboxMenacee(delais)) return false;
+
+    ajouterExplosionALaCarte(delais, G, bombeX, bombeY, getPorteeBombe(), getTempsExplosion());
+    int nombrePas = 0;
+    return trouverCaseSure(G, delais, prochaineCase, nombrePas,
+                           MARGE_SECURITE_FUITE) && nombrePas > 0;
 }
 
 bool IA::tenterSurvie(Bombe* danger, const vector<vector<int>>& G) {
@@ -226,40 +454,57 @@ bool IA::tenterSurvie(Bombe* danger, const vector<vector<int>>& G) {
 void IA::chasserCible(JoueurHumain* cible, const vector<vector<int>>& G) {
     float d = dist(cible->getX() + 5.0f, cible->getY() + 5.0f,
                    pos.x + dim.x / 2.0f, pos.y + dim.y / 2.0f);
-    if (d <= 22.0f || (d > 30.0f && rand()%100 < 5)) {
+    bool poserBombe = false;
+    if (difficulte == DifficulteIA::DIFFICILE) {
+        int bombeX = static_cast<int>(floor((pos.x + dim.x / 2.0f) / TAILLE_CASE_IA));
+        int bombeY = static_cast<int>(floor((pos.y + dim.y / 2.0f) / TAILLE_CASE_IA));
+        int cibleX = grille(cible->getX()), cibleY = grille(cible->getY());
+        int dx = cibleX - bombeX, dy = cibleY - bombeY;
+        int distanceCases = abs(dx) + abs(dy);
+        bool ligneClaire = (dx == 0 || dy == 0) && distanceCases <= getPorteeBombe();
+        int pasX = (dx > 0) - (dx < 0);
+        int pasY = (dy > 0) - (dy < 0);
+        for (int etape = 1; ligneClaire && etape < distanceCases; etape++) {
+            if (G[bombeX + pasX * etape][bombeY + pasY * etape] != 0) ligneClaire = false;
+        }
+
+        int sortiesJoueur = 0;
+        const int voisinsX[] = {1, -1, 0, 0};
+        const int voisinsY[] = {0, 0, 1, -1};
+        for (int direction = 0; direction < 4; direction++) {
+            int x = cibleX + voisinsX[direction];
+            int y = cibleY + voisinsY[direction];
+            if (x >= 0 && x < 25 && y >= 0 && y < 12 && G[x][y] == 0) sortiesJoueur++;
+        }
+        bool ciblePiegeeProche = d <= parametres.distancePoseBombe && sortiesJoueur <= 1;
+        poserBombe = ligneClaire || ciblePiegeeProche;
+    } else {
+        poserBombe = d <= parametres.distancePoseBombe
+            ? rand() % 100 < parametres.probabilitePoseBombeProche
+            : d > parametres.distanceBombeDistante
+                && rand() % 100 < parametres.probabilitePoseBombeDistante;
+    }
+
+    if (poserBombe) {
         if (aBombeActive()) {
             terminerDestination();
             return;
         }
-
-        Vecteur2D positionBombe(
-            floor((pos.x + dim.x / 2.0f) / 10.0f) * 10.0f,
-            floor((pos.y + dim.y / 2.0f) / 10.0f) * 10.0f);
-        Bombe* bombe = new Bombe(positionBombe, Vecteur2D(10, 10),
-                                 getTempsExplosion(), getPorteeBombe(), nullptr);
-        leMoteur->ajouterEntite(bombe);
-        historiquePositions.clear();
-        tenterSurvie(bombe, G);
+        if (!poserBombeEtFuir(G)) terminerDestination();
         return;
     }
 
-    Vecteur2D next = calculerCheminAStar(cible, G);
+    Vecteur2D next = calculerCheminAStar(grille(cible->getX()), grille(cible->getY()), G);
     if (next.x != -1.0f) {
         int nx = grille(next.x), ny = grille(next.y);
         if (nx>=0 && nx<25 && ny>=0 && ny<12 && G[nx][ny]==1) {
-            if (aBombeActive()) {
+            if (aBombeActive()
+                || (difficulte != DifficulteIA::DIFFICILE
+                    && rand() % 100 >= parametres.probabilitePoseBombeObstacle)) {
                 terminerDestination();
                 return;
             }
-
-            Vecteur2D positionBombe(
-                floor((pos.x + dim.x / 2.0f) / 10.0f) * 10.0f,
-                floor((pos.y + dim.y / 2.0f) / 10.0f) * 10.0f);
-            Bombe* bombe = new Bombe(positionBombe, Vecteur2D(10, 10),
-                                     getTempsExplosion(), getPorteeBombe(), nullptr);
-            leMoteur->ajouterEntite(bombe);
-            historiquePositions.clear();
-            tenterSurvie(bombe, G);
+            if (!poserBombeEtFuir(G)) terminerDestination();
             return;
         }
 
@@ -271,13 +516,135 @@ void IA::chasserCible(JoueurHumain* cible, const vector<vector<int>>& G) {
     }
 }
 
+bool IA::poserBombeEtFuir(const vector<vector<int>>& G) {
+    float positionX = floor((pos.x + dim.x / 2.0f) / TAILLE_CASE_IA) * TAILLE_CASE_IA;
+    float positionY = floor((pos.y + dim.y / 2.0f) / TAILLE_CASE_IA) * TAILLE_CASE_IA;
+    Vecteur2D destinationFuite;
+    if (difficulte == DifficulteIA::DIFFICILE
+        && !calculerFuiteApresPose(
+            static_cast<int>(positionX / TAILLE_CASE_IA),
+            static_cast<int>(positionY / TAILLE_CASE_IA), destinationFuite)) {
+        return false;
+    }
+
+    Vecteur2D positionBombe(positionX, positionY);
+    Bombe* bombe = new Bombe(positionBombe, Vecteur2D(10, 10),
+                             getTempsExplosion(), getPorteeBombe(), nullptr);
+    leMoteur->ajouterEntite(bombe);
+    historiquePositions.clear();
+    if (difficulte == DifficulteIA::DIFFICILE) {
+        fixerDestination(destinationFuite, true);
+    } else {
+        tenterSurvie(bombe, G);
+    }
+    return true;
+}
+
+bool IA::tenterDeplacementAleatoire(const vector<vector<int>>& G) {
+    int x = grille(pos.x), y = grille(pos.y);
+    if (x < 0 || x >= 25 || y < 0 || y >= 12) return false;
+
+    const int dx[] = {1, -1, 0, 0};
+    const int dy[] = {0, 0, 1, -1};
+    int depart = rand() % 4;
+    for (int i = 0; i < 4; i++) {
+        int direction = (depart + i) % 4;
+        int nx = x + dx[direction], ny = y + dy[direction];
+        if (nx >= 0 && nx < 25 && ny >= 0 && ny < 12 && G[nx][ny] == 0) {
+            fixerDestination(Vecteur2D(
+                nx * 10.0f + (10.0f - dim.x) / 2.0f,
+                ny * 10.0f + (10.0f - dim.y) / 2.0f));
+            return true;
+        }
+    }
+    return false;
+}
+
+bool IA::tenterCollecteBonus() {
+    vector<vector<int>> grillePhysique = construireGrilleMentale();
+    vector<vector<float>> delais = construireCarteMenaces(grillePhysique);
+    vector<vector<int>> grilleSure = grillePhysique;
+    for (int x = 0; x < 25; x++) {
+        for (int y = 0; y < 12; y++) {
+            if (isfinite(delais[x][y])) grilleSure[x][y] = 2;
+        }
+    }
+
+    const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
+
+    Bonus* bonusCible = nullptr;
+    float distanceMin = 50.0f;
+    for (int i = 0; i < toutes.getTaille(); i++) {
+        Bonus* bonus = dynamic_cast<Bonus*>(toutes.getElement(i));
+        if (!bonus || bonus->estDetruit() || bonus->getType() < 1 || bonus->getType() > 4) continue;
+
+        int bx = grille(bonus->getX()), by = grille(bonus->getY());
+        if (bx < 0 || bx >= 25 || by < 0 || by >= 12 || grilleSure[bx][by] == 2) continue;
+
+        float distance = dist(pos.x + dim.x / 2.0f, pos.y + dim.y / 2.0f,
+                              bonus->getX() + 5.0f, bonus->getY() + 5.0f);
+        if (distance < distanceMin) {
+            distanceMin = distance;
+            bonusCible = bonus;
+        }
+    }
+    if (!bonusCible) return false;
+
+    Vecteur2D next = calculerCheminAStar(
+        grille(bonusCible->getX()), grille(bonusCible->getY()), grilleSure);
+    if (next.x == -1.0f) return false;
+
+    int nx = grille(next.x), ny = grille(next.y);
+    if (nx < 0 || nx >= 25 || ny < 0 || ny >= 12) return false;
+    if (grillePhysique[nx][ny] == 1) {
+        return !aBombeActive() && poserBombeEtFuir(grillePhysique);
+    }
+    if (grilleSure[nx][ny] != 0) return false;
+    fixerDestination(Vecteur2D(
+        next.x + (10.0f - dim.x) / 2.0f,
+        next.y + (10.0f - dim.y) / 2.0f));
+    return true;
+}
+
 void IA::calculerDecision() {
     vector<vector<int>> G = construireGrilleMentale();
-    if (Bombe* danger = detecterDangerImminent()) {
-        if (!destinationEvitement) tenterSurvie(danger, G);
-        return;
+    if (difficulte == DifficulteIA::DIFFICILE) {
+        vector<vector<float>> delais = construireCarteMenaces(G);
+        bool caseActuelleMenacee = hitboxMenacee(delais);
+        int destinationX = grille(destination.x), destinationY = grille(destination.y);
+        bool cheminMenace = destinationActive && !destinationEvitement
+            && destinationX >= 0 && destinationX < 25
+            && destinationY >= 0 && destinationY < 12
+            && isfinite(delais[destinationX][destinationY]);
+
+        if (caseActuelleMenacee || cheminMenace) {
+            if (!destinationEvitement) {
+                Vecteur2D prochaineCaseSure;
+                int nombrePas = 0;
+                if (trouverCaseSure(G, delais, prochaineCaseSure, nombrePas, 0.05f)) {
+                    fixerDestination(prochaineCaseSure, true);
+                } else {
+                    terminerDestination();
+                }
+            }
+            return;
+        }
+        if (destinationEvitement || destinationActive) return;
+
+        for (int x = 0; x < 25; x++) {
+            for (int y = 0; y < 12; y++) {
+                if (isfinite(delais[x][y])) G[x][y] = 2;
+            }
+        }
+    } else {
+        if (Bombe* danger = detecterDangerImminent(G)) {
+            if (!destinationEvitement) tenterSurvie(danger, G);
+            return;
+        }
+        if (destinationActive && destinationEvitement) return;
     }
-    if (destinationActive) return;
+
+    if (parametres.collecteBonus && tenterCollecteBonus()) return;
 
     JoueurHumain* cible = nullptr;
     const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
@@ -289,6 +656,12 @@ void IA::calculerDecision() {
                 break; 
             }
         }
+    }
+
+    if (cible && parametres.probabiliteDeplacementAleatoire > 0
+        && rand() % 100 < parametres.probabiliteDeplacementAleatoire
+        && tenterDeplacementAleatoire(G)) {
+        return;
     }
 
     if (cible) chasserCible(cible, G);

@@ -45,9 +45,10 @@ public:
     Bombe(Vecteur2D position, Vecteur2D dimension, float temps, int r, JoueurHumain* p);
     
     /**
-     * @brief Met à jour le chronomètre de la bombe à chaque itération.
+     * @brief Met à jour le chronomètre de la bombe à 60 images/s.
      */
     void mettreAJour() override;
+    void mettreAJour(float deltaTime) override;
 
     /**
      * @brief Déclenche l'explosion de la bombe et la propagation de ses flammes.

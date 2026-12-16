@@ -71,8 +71,19 @@ void Menu::chargerBoutonsDemarrage() {
     boutons.push_back({650, 550, 400, 50, "QUITTER LE JEU", -1, false}); 
 }
 
-void Menu::chargerBoutonsChoixTheme() {
-    titreActuel = "- CHOIX DU TERRAIN -";
+void Menu::chargerBoutonsChoixDifficulteIA() {
+    titreActuel = "- DIFFICULTE DE L'IA -";
+    boutons.clear();
+    boutons.push_back({650, 300, 400, 50, "FACILE", 40, false});
+    boutons.push_back({650, 400, 400, 50, "NORMAL", 41, false});
+    boutons.push_back({650, 500, 400, 50, "DIFFICILE", 42, false});
+    boutons.push_back({30, 30, 50, 50, "", 99, false});
+}
+
+void Menu::chargerBoutonsChoixTheme(const std::string& difficulteIA) {
+    titreActuel = difficulteIA.empty()
+        ? "- CHOIX DU TERRAIN -"
+        : "- CHOIX DU TERRAIN - IA : " + difficulteIA;
     boutons.clear();
     const std::string themes[] = {"CAMPAGNE", "DESERT", "NEIGE", "MEDIEVAL", "ROBOT", "FANTOME"};
     for (int i = 0; i < 6; i++) {

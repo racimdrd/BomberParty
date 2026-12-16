@@ -26,6 +26,7 @@ constexpr float EPSILON_MOUVEMENT = 0.0001f;
 MoteurJeu::MoteurJeu() {
     toutesLesEntites.viderEtDetruire();
     partieTerminee = false;
+    difficulteIA = DifficulteIA::NORMAL;
     srand(time(NULL)); 
 }
 
@@ -33,17 +34,18 @@ MoteurJeu::~MoteurJeu() {
     toutesLesEntites.viderEtDetruire(); 
 }
 
-void MoteurJeu::initialiserCarte(int mode) {
+void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte) {
     // Libération des ressources mémoire et réinitialisation
     toutesLesEntites.viderEtDetruire();
     joueurPrincipal = nullptr;
     joueurSecondaire = nullptr;
     
     modeActuel = mode;
+    difficulteIA = difficulte;
     partieTerminee = false;
 
     // Instanciation du nouvel environnement de jeu
-    genererActeurs(modeActuel); 
+    genererActeurs(modeActuel, difficulteIA);
     genererGrille();            
 }
 
@@ -54,7 +56,7 @@ void MoteurJeu::update(const Evenement& ev) {
     gererActionJoueur(joueurSecondaire, ev, ev.j2_Bombe, ev.j2_Haut || ev.j2_Bas || ev.j2_Gauche || ev.j2_Droite);
     
     gererRamassageBonus();
-    mettreAJourMobiles();
+    mettreAJourMobiles(ev.deltaTime);
     for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
         if (IA* ia = dynamic_cast<IA*>(toutesLesEntites.getElement(i))) {
             if (!ia->estDetruit()) gererDeplacementIA(ia, ev.deltaTime);
@@ -88,12 +90,13 @@ void MoteurJeu::genererGrille() {
     fichier.close(); 
 }
 
-void MoteurJeu::genererActeurs(int modeJeu) {
+void MoteurJeu::genererActeurs(int modeJeu, DifficulteIA difficulte) {
     joueurPrincipal = new JoueurHumain(Vecteur2D(10.0f, 10.0f), Vecteur2D(10.0f, 10.0f), VITESSE_PERSONNAGE, 1);
     ajouterEntite(joueurPrincipal);
     
     if (modeJeu == 1 || modeJeu == 3) {
-        ajouterEntite(new IA(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f), VITESSE_PERSONNAGE, 3, this));
+        ajouterEntite(new IA(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f),
+                             VITESSE_PERSONNAGE, this, difficulte));
     } 
     else if (modeJeu == 2 || modeJeu == 4) {
         joueurSecondaire = new JoueurHumain(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f), VITESSE_PERSONNAGE, 2);
@@ -249,16 +252,28 @@ void MoteurJeu::gererRamassageBonus() {
                     break; 
                 }
             }
+            if (!b->estDetruit()) {
+                if (b->getType() > 4) continue;
+                for (int j = 0; j < toutesLesEntites.getTaille(); j++) {
+                    if (IA* ia = dynamic_cast<IA*>(toutesLesEntites.getElement(j))) {
+                        if (!ia->estDetruit() && ia->getHitbox().intersecte(b->getHitbox())) {
+                            ia->appliquerBonus(b->getType());
+                            b->detruire();
+                            break;
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 
-void MoteurJeu::mettreAJourMobiles() {
+void MoteurJeu::mettreAJourMobiles(float deltaTime) {
     for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
         Entite* e = toutesLesEntites.getElement(i);
         if (e && !e->estDetruit()) {
-            e->mettreAJour(); 
+            e->mettreAJour(deltaTime);
         }
     }
 }

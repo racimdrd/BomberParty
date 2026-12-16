@@ -2,14 +2,18 @@
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
+#include <chrono>
+#include <thread>
 #include "Bombe.h"
 #include "Bonus.h"
 #include "Evenement.h"
 #include "IA.h"
+#include "Jeu.h"
 #include "MoteurJeu.h"
 #include "Vecteur2D.h"
 #include "Rectangle.h"
 #include "ProfilJoueur.h"
+#include "Obstacle.h"
 
 using namespace std;
 
@@ -130,6 +134,187 @@ void testIADeplacementContinu() {
     cout << "-> L'IA se déplace au même rythme que le joueur !" << endl;
 }
 
+void testDifficultesIA() {
+    cout << "Test des niveaux de difficulté de l'IA..." << endl;
+
+    Jeu jeuTerminal(1);
+    assert(jeuTerminal.getDifficulteIA() == DifficulteIA::NORMAL);
+    assert(jeuTerminal.getMoteur().getDifficulteIA() == DifficulteIA::NORMAL);
+    IA* iaTerminal = nullptr;
+    const TableauDynamique& entitesTerminal = jeuTerminal.getMoteur().getToutesLesEntites();
+    for (int i = 0; i < entitesTerminal.getTaille(); i++) {
+        if (IA* candidate = dynamic_cast<IA*>(entitesTerminal.getElement(i))) {
+            iaTerminal = candidate;
+            break;
+        }
+    }
+    assert(iaTerminal != nullptr && iaTerminal->getDifficulte() == DifficulteIA::NORMAL);
+    assert(iaTerminal->getVitesse() == 45.0f);
+
+    MoteurJeu moteur;
+    auto trouverIA = [&moteur]() {
+        const TableauDynamique& entites = moteur.getToutesLesEntites();
+        for (int i = 0; i < entites.getTaille(); i++) {
+            if (IA* ia = dynamic_cast<IA*>(entites.getElement(i))) return ia;
+        }
+        return static_cast<IA*>(nullptr);
+    };
+
+    moteur.initialiserCarte(1, DifficulteIA::FACILE);
+    IA* facile = trouverIA();
+    assert(facile != nullptr);
+    assert(facile->getDifficulte() == DifficulteIA::FACILE);
+    assert(facile->getParametres().intervalleDecision.count() == 600);
+    assert(facile->getParametres().probabiliteDeplacementAleatoire == 25);
+    assert(facile->getParametres().probabilitePoseBombeObstacle == 35);
+    assert(facile->getParametres().margeDetectionDanger == 5.0f);
+    assert(facile->getVitesse() == 45.0f);
+
+    moteur.initialiserCarte(1, DifficulteIA::NORMAL);
+    IA* normal = trouverIA();
+    assert(normal != nullptr);
+    assert(normal->getDifficulte() == DifficulteIA::NORMAL);
+    assert(normal->getParametres().intervalleDecision.count() == 250);
+    assert(normal->getParametres().probabiliteDeplacementAleatoire == 0);
+    assert(normal->getVitesse() == 45.0f);
+    float distancePoseBombeNormale = normal->getParametres().distancePoseBombe;
+
+    moteur.initialiserCarte(1, DifficulteIA::DIFFICILE);
+    IA* difficile = trouverIA();
+    assert(difficile != nullptr);
+    assert(difficile->getDifficulte() == DifficulteIA::DIFFICILE);
+    assert(difficile->getParametres().intervalleDecision.count() == 80);
+    assert(difficile->getParametres().anticipationExplosion);
+    assert(difficile->getParametres().collecteBonus);
+    assert(difficile->getParametres().probabilitePoseBombeDistante == 0);
+    assert(difficile->getVitesse() == 45.0f);
+    assert(difficile->getParametres().distancePoseBombe
+           > distancePoseBombeNormale);
+
+    Evenement ev;
+    ev.deltaTime = 0.1f;
+    moteur.update(ev);
+    int bombesAuSpawn = 0;
+    const TableauDynamique& entitesSpawn = moteur.getToutesLesEntites();
+    for (int i = 0; i < entitesSpawn.getTaille(); i++) {
+        if (dynamic_cast<Bombe*>(entitesSpawn.getElement(i))) bombesAuSpawn++;
+    }
+    assert(bombesAuSpawn == 0);
+
+    Menu menu;
+    menu.setEtatMenu(9);
+    menu.chargerBoutonsChoixDifficulteIA();
+    assert(menu.getBoutons().size() == 4);
+    assert(menu.getBoutons()[0].texte == "FACILE");
+    assert(menu.getBoutons()[1].texte == "NORMAL");
+    assert(menu.getBoutons()[2].texte == "DIFFICILE");
+    menu.chargerBoutonsChoixTheme("DIFFICILE");
+    assert(menu.getTitreActuel().find("DIFFICILE") != string::npos);
+
+    cout << "-> Les trois difficultés et leurs paramètres sont distincts !" << endl;
+}
+
+void testIADifficileCollecteBonus() {
+    cout << "Test de la collecte de bonus par l'IA difficile..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(3, DifficulteIA::DIFFICILE);
+
+    IA* ia = nullptr;
+    const TableauDynamique& entites = moteur.getToutesLesEntites();
+    for (int i = 0; i < entites.getTaille(); i++) {
+        if (IA* candidate = dynamic_cast<IA*>(entites.getElement(i))) {
+            ia = candidate;
+            break;
+        }
+    }
+    assert(ia != nullptr);
+
+    int viesInitiales = ia->getPointsDeVie();
+    moteur.ajouterEntite(new Bonus(
+        Vecteur2D(220.0f, 100.0f), Vecteur2D(10.0f, 10.0f), 1));
+
+    Evenement ev;
+    ev.deltaTime = 0.1f;
+    moteur.update(ev);
+    assert(ia->getX() < 230.0f);
+
+    ev.deltaTime = 0.0f;
+    moteur.update(ev);
+    assert(ia->getPointsDeVie() == viesInitiales + 1);
+    cout << "-> L'IA difficile rejoint et ramasse un bonus sûr !" << endl;
+}
+
+void testIADifficileRefuseBombeSuicidaire() {
+    cout << "Test anti-suicide dans un cul-de-sac..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2);
+
+    moteur.ajouterEntite(new Obstacle(Vecteur2D(30.0f, 10.0f), Vecteur2D(10.0f, 10.0f), false));
+    moteur.ajouterEntite(new IA(
+        Vecteur2D(20.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 45.0f,
+        &moteur, DifficulteIA::DIFFICILE));
+
+    Evenement ev;
+    ev.deltaTime = 0.1f;
+    moteur.update(ev);
+
+    int bombes = 0;
+    const TableauDynamique& entites = moteur.getToutesLesEntites();
+    for (int i = 0; i < entites.getTaille(); i++) {
+        if (dynamic_cast<Bombe*>(entites.getElement(i))) bombes++;
+    }
+    assert(bombes == 0);
+    cout << "-> Aucune bombe n'est posée sans sortie sûre !" << endl;
+}
+
+void testIADifficileSurvitASaBombe() {
+    cout << "Test de fuite après pose d'une bombe..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2);
+    moteur.ajouterEntite(new IA(
+        Vecteur2D(20.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 45.0f,
+        &moteur, DifficulteIA::DIFFICILE));
+
+    IA* ia = nullptr;
+    const TableauDynamique& entites = moteur.getToutesLesEntites();
+    for (int i = 0; i < entites.getTaille(); i++) {
+        if (IA* candidate = dynamic_cast<IA*>(entites.getElement(i))) {
+            ia = candidate;
+            break;
+        }
+    }
+    assert(ia != nullptr);
+
+    Evenement ev;
+    ev.deltaTime = 0.1f;
+    moteur.update(ev);
+
+    int bombes = 0;
+    for (int i = 0; i < entites.getTaille(); i++) {
+        if (dynamic_cast<Bombe*>(entites.getElement(i))) bombes++;
+    }
+    assert(bombes == 1);
+    moteur.ajouterEntite(new Bonus(
+        Vecteur2D(50.0f, 30.0f), Vecteur2D(10.0f, 10.0f), 1));
+
+    for (int i = 0; i < 20 && ia->getX() < 50.0f; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(90));
+        moteur.update(ev);
+    }
+    assert(ia->getX() >= 50.0f);
+    assert(std::fabs(ia->getY() - 10.0f) < 0.01f);
+
+    ev.deltaTime = 0.05f;
+    for (int i = 0; i < 65; i++) moteur.update(ev);
+
+    bool iaToujoursEnVie = false;
+    for (int i = 0; i < entites.getTaille(); i++) {
+        if (dynamic_cast<IA*>(entites.getElement(i))) iaToujoursEnVie = true;
+    }
+    assert(iaToujoursEnVie);
+    cout << "-> L'IA atteint une case sûre avant sa propre explosion !" << endl;
+}
+
 void testProfilJoueur() {
     cout << "Test de la classe ProfilJoueur (Economie)..." << endl;
     ProfilJoueur profil;
@@ -155,6 +340,10 @@ int main() {
     testRectangle();
     testDeplacementFluideEtGlissementCoin();
     testIADeplacementContinu();
+    testDifficultesIA();
+    testIADifficileCollecteBonus();
+    testIADifficileRefuseBombeSuicidaire();
+    testIADifficileSurvitASaBombe();
     testProfilJoueur();
     
     cout << "========================================" << endl;

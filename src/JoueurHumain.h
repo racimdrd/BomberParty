@@ -49,7 +49,7 @@ public:
      * @brief Applique l'effet d'un bonus ou d'un malus au joueur.
      * @param type L'identifiant entier du bonus ramassé (ex: 1=Vie, 5=Rapide...).
      */
-    void appliquerBonus(int type);
+    void appliquerBonus(int type) override;
 
     /**
      * @brief Met à jour le joueur (physique de base + décompte du temps des malus).

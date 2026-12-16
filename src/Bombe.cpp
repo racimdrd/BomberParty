@@ -1,6 +1,7 @@
 #include "Bombe.h"
 #include "MoteurJeu.h"
 #include "JoueurHumain.h"
+#include <algorithm>
 #include <iostream>
 #include <cmath> 
 
@@ -16,7 +17,11 @@ Bombe::Bombe(Vecteur2D position, Vecteur2D dimension, float temps, int r, Joueur
 }
 
 void Bombe::mettreAJour() {
-    timer -= 0.05f; 
+    mettreAJour(1.0f / 60.0f);
+}
+
+void Bombe::mettreAJour(float deltaTime) {
+    timer -= max(0.0f, deltaTime);
     if (timer <= 0.0f) {
         detruire(); 
     }

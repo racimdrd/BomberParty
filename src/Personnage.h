@@ -63,7 +63,7 @@ public:
     void tuer();
     virtual void mettreAJour() override;
 
-    void appliquerBonus(int typeBonus);
+    virtual void appliquerBonus(int typeBonus);
     int getPointsDeVie() const;
     void prendreDegats(int degats);
     int getNbBombesMax() const;

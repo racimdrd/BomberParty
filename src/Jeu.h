@@ -27,6 +27,7 @@ private:
     int timerFin;           ///< Compteur pour l'écran de victoire/défaite (ex: 3 secondes).
     int resultatPartie;     ///< Résultat (1 = Victoire J1, 2 = Game Over, 3 = Victoire J2).
     int modeActuel;         ///< ID du mode de jeu en cours (ex: IA, 1v1, Local...).
+    DifficulteIA difficulteIA;
     ProfilJoueur profil;    ///< Données persistantes (Skins, inventaire, crédits).
 
 public:
@@ -38,8 +39,9 @@ public:
     /**
      * @brief Constructeur pour le mode console. Démarre directement une partie sans menu.
      * @param mode L'identifiant du mode de jeu à lancer.
+     * @param difficulteIA Difficulté de l'IA (NORMAL par défaut).
      */
-    Jeu(int mode);  
+    Jeu(int mode, DifficulteIA difficulteIA = DifficulteIA::NORMAL);
 
     /**
      * @brief Destructeur par défaut.
@@ -60,6 +62,7 @@ public:
      * @return 0 pour Menu, 1 pour Partie, 2/3/4 pour Fin, -1 pour Quitter.
      */
     int getEtatJeu() const { return etatJeu; }
+    DifficulteIA getDifficulteIA() const { return difficulteIA; }
 
     /**
      * @brief Récupère l'objet Menu en lecture seule.

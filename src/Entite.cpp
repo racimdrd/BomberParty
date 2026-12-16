@@ -4,6 +4,8 @@ Entite::Entite(Vecteur2D position, Vecteur2D dimension) : pos(position), dim(dim
 
 Entite::~Entite() {}
 
+void Entite::mettreAJour(float) { mettreAJour(); }
+
 // Définition des propriétés physiques par défaut (non-solide et perméable)
 bool Entite::estSolide() const { return false; }
 bool Entite::estDestructible() const { return false; }

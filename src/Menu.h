@@ -74,7 +74,8 @@ public:
     void chargerBoutonsPrincipal();
     void chargerBoutonsClassique();
     void chargerBoutonsAvance();
-    void chargerBoutonsChoixTheme();
+    void chargerBoutonsChoixDifficulteIA();
+    void chargerBoutonsChoixTheme(const std::string& difficulteIA = "");
     void chargerBoutonsFin();
     void chargerBoutonsPause();
     void chargerBoutonsDemarrage();

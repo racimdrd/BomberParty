@@ -41,6 +41,7 @@ public:
      * * Doit obligatoirement être redéfinie par les classes filles.
      */
     virtual void mettreAJour() = 0;
+    virtual void mettreAJour(float deltaTime);
     
     /**
      * @brief Indique si l'entité bloque les déplacements physiques.

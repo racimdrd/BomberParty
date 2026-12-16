@@ -10,8 +10,7 @@
 #include "JoueurHumain.h"
 #include "Evenement.h"
 #include "Rectangle.h"
-
-class IA;
+#include "IA.h"
 
 /**
  * @class MoteurJeu
@@ -28,6 +27,7 @@ private:
     JoueurHumain* joueurSecondaire; ///< Pointeur de commodité vers le Joueur 2.
     bool partieTerminee;            ///< Drapeau indiquant si le jeu est fini (victoire/défaite).
     int modeActuel;                 ///< Identifiant du mode de jeu en cours (ex: JcE, JcJ).
+    DifficulteIA difficulteIA;
 
     /**
      * @brief Lit le fichier texte du niveau et génère les murs correspondants.
@@ -38,7 +38,7 @@ private:
      * @brief Instancie les joueurs ou l'IA en fonction du mode de jeu choisi.
      * @param modeJeu Identifiant du mode.
      */
-    void genererActeurs(int modeJeu);
+    void genererActeurs(int modeJeu, DifficulteIA difficulte);
     
     /**
      * @brief Applique les commandes physiques à un joueur spécifique.
@@ -63,7 +63,7 @@ private:
     /**
      * @brief Appelle la fonction mettreAJour() de toutes les entités vivantes.
      */
-    void mettreAJourMobiles();
+    void mettreAJourMobiles(float deltaTime);
 
     /**
      * @brief Supprime définitivement de la mémoire toutes les entités marquées "estDetruitFlag = true".
@@ -84,8 +84,9 @@ public:
     /**
      * @brief Nettoie la mémoire et génère une toute nouvelle carte prête à jouer.
      * @param modeJeu Le mode de jeu choisi pour la nouvelle partie.
+     * @param difficulte Profil de décision pour l'IA (NORMAL par défaut).
      */
-    void initialiserCarte(int modeJeu);
+    void initialiserCarte(int modeJeu, DifficulteIA difficulte = DifficulteIA::NORMAL);
 
     /**
      * @brief Fonction maître exécutée à chaque frame pour faire avancer la physique du jeu.
@@ -119,6 +120,8 @@ public:
      * @return Le mode de jeu en entier.
      */
     int getModeActuel() const { return modeActuel; }
+    /** @brief Récupère la difficulté configurée pour l'IA. */
+    DifficulteIA getDifficulteIA() const { return difficulteIA; }
     
     /**
      * @brief Récupère la liste complète des entités (pour l'affichage graphique par exemple).

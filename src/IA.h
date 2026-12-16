@@ -14,6 +14,25 @@ class JoueurHumain;
 class MoteurJeu;
 class Bombe;
 
+enum class DifficulteIA {
+    FACILE,
+    NORMAL,
+    DIFFICILE
+};
+
+struct ParametresIA {
+    std::chrono::milliseconds intervalleDecision;
+    int probabiliteDeplacementAleatoire;
+    int probabilitePoseBombeObstacle;
+    int probabilitePoseBombeProche;
+    int probabilitePoseBombeDistante;
+    float distancePoseBombe;
+    float distanceBombeDistante;
+    float margeDetectionDanger;
+    bool anticipationExplosion;
+    bool collecteBonus;
+};
+
 /**
  * @class IA
  * @brief Personnage non-joueur doté d'une prise de décision autonome.
@@ -22,7 +41,8 @@ class Bombe;
  */
 class IA : public Personnage {
 private:
-    int niveau;                 ///< Niveau de difficulté ou de comportement de l'IA.
+    DifficulteIA difficulte;
+    ParametresIA parametres;
     MoteurJeu* leMoteur;        ///< Référence au moteur de jeu pour observer l'environnement.
     std::chrono::time_point<std::chrono::steady_clock> dernierTemps; ///< Mémorise la dernière fois que l'IA a pris une décision.
     bool decisionInitialisee;
@@ -37,7 +57,7 @@ private:
      * @param grille La grille mentale actuelle de la carte.
      * @return Le Vecteur2D représentant la prochaine case idéale où se déplacer.
      */
-    Vecteur2D calculerCheminAStar(JoueurHumain* cible, const std::vector<std::vector<int>>& grille);
+    Vecteur2D calculerCheminAStar(int cibleX, int cibleY, const std::vector<std::vector<int>>& grille);
     
     // Les 4 fonctions du cerveau de l'IA
 
@@ -51,7 +71,22 @@ private:
      * @brief Scanne l'environnement pour trouver une bombe menaçant l'IA.
      * @return Pointeur vers la bombe dangereuse, ou nullptr s'il n'y a pas de danger.
      */
-    Bombe* detecterDangerImminent() const;
+    Bombe* detecterDangerImminent(const std::vector<std::vector<int>>& grille) const;
+    bool caseMenaceeParBombe(const Bombe* bombe, int caseX, int caseY,
+                             const std::vector<std::vector<int>>& grille) const;
+    std::vector<std::vector<float>> construireCarteMenaces(
+        const std::vector<std::vector<int>>& grille) const;
+    bool hitboxMenacee(const std::vector<std::vector<float>>& delais) const;
+    void ajouterExplosionALaCarte(std::vector<std::vector<float>>& delais,
+                                  const std::vector<std::vector<int>>& grille,
+                                  int bombeX, int bombeY, int portee,
+                                  float tempsAvantExplosion) const;
+    bool trouverCaseSure(const std::vector<std::vector<int>>& grille,
+                         const std::vector<std::vector<float>>& delais,
+                         Vecteur2D& prochaineCase, int& nombrePas,
+                         float margeSecurite) const;
+    bool calculerFuiteApresPose(int bombeX, int bombeY,
+                                Vecteur2D& prochaineCase) const;
 
     /**
      * @brief Détermine la direction pour fuir une bombe repérée.
@@ -68,6 +103,10 @@ private:
      */
     void chasserCible(JoueurHumain* cible, const std::vector<std::vector<int>>& grille);
     bool aBombeActive() const;
+    bool poserBombeEtFuir(const std::vector<std::vector<int>>& grille);
+    bool tenterDeplacementAleatoire(const std::vector<std::vector<int>>& grille);
+    bool tenterCollecteBonus();
+    static ParametresIA parametresPour(DifficulteIA difficulte);
     void fixerDestination(const Vecteur2D& cible, bool evasion = false);
 
     // Variables liées à l'animation graphique
@@ -82,10 +121,11 @@ public:
      * @param position Position de départ de l'IA.
      * @param dimension Taille de la hitbox de l'IA.
      * @param vit Vitesse de déplacement.
-     * @param niv Niveau d'intelligence/agressivité.
      * @param moteur Pointeur vers le moteur principal du jeu.
+     * @param difficulte Profil décisionnel de l'IA.
      */
-    IA(Vecteur2D position, Vecteur2D dimension, float vit, int niv, MoteurJeu* moteur);
+    IA(Vecteur2D position, Vecteur2D dimension, float vit, MoteurJeu* moteur,
+       DifficulteIA difficulte = DifficulteIA::NORMAL);
 
     /**
      * @brief Met à jour l'état de l'IA (animation, déplacement, cycle de réflexion).
@@ -101,6 +141,8 @@ public:
     Vecteur2D getDestination() const { return destination; }
     void terminerDestination();
     void memoriserPosition();
+    DifficulteIA getDifficulte() const { return difficulte; }
+    const ParametresIA& getParametres() const { return parametres; }
 
     /**
      * @brief Récupère l'orientation actuelle de l'IA pour l'affichage graphique.

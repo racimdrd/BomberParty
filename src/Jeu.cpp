@@ -1,5 +1,16 @@
 #include "Jeu.h"
 
+namespace {
+const char* nomDifficulteIA(DifficulteIA difficulte) {
+    switch (difficulte) {
+        case DifficulteIA::FACILE: return "FACILE";
+        case DifficulteIA::DIFFICILE: return "DIFFICILE";
+        case DifficulteIA::NORMAL:
+        default: return "NORMAL";
+    }
+}
+}
+
 // =========================================================
 // CONSTRUCTEURS
 // =========================================================
@@ -9,14 +20,16 @@ Jeu::Jeu() {
     timerFin = 0; 
     resultatPartie = 0; 
     modeActuel = 1;
+    difficulteIA = DifficulteIA::NORMAL;
 }
 
-Jeu::Jeu(int mode) {
+Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
     etatJeu = 1; 
     timerFin = 0; 
     resultatPartie = 0; 
     modeActuel = mode;
-    moteur.initialiserCarte(mode);
+    this->difficulteIA = difficulteIA;
+    moteur.initialiserCarte(mode, difficulteIA);
 }
 
 // =========================================================
@@ -62,6 +75,14 @@ void Jeu::update(const Evenement& ev) {
         // 2. Navigation dans les menus principaux
         // =====================================
         else {
+            if (action == 99 && etatM == 9) {
+                int menuModes = modeActuel == 1 ? 1 : 2;
+                menu.setEtatMenu(menuModes);
+                if (menuModes == 1) menu.chargerBoutonsClassique();
+                else menu.chargerBoutonsAvance();
+                return;
+            }
+
             // Gestion des retours d'interface
             if (action == 99) { menu.setEtatMenu(0); menu.chargerBoutonsPrincipal(); return; }
             if (action == 98 && etatM == 0) { menu.setEtatMenu(5); menu.chargerBoutonsDemarrage(); return; }
@@ -84,9 +105,20 @@ void Jeu::update(const Evenement& ev) {
             else if (etatM == 1 || etatM == 2) {
                 if (action >= 10 && action <= 13) { 
                     modeActuel = action - 9; 
-                    menu.setEtatMenu(4);
-                    menu.chargerBoutonsChoixTheme();
+                    if (modeActuel == 1 || modeActuel == 3) {
+                        menu.setEtatMenu(9);
+                        menu.chargerBoutonsChoixDifficulteIA();
+                    } else {
+                        menu.setEtatMenu(4);
+                        menu.chargerBoutonsChoixTheme();
+                    }
                 }
+            }
+
+            else if (etatM == 9 && action >= 40 && action <= 42) {
+                difficulteIA = static_cast<DifficulteIA>(action - 40);
+                menu.setEtatMenu(4);
+                menu.chargerBoutonsChoixTheme(nomDifficulteIA(difficulteIA));
             }
 
             // Sélection de l'environnement
@@ -94,7 +126,7 @@ void Jeu::update(const Evenement& ev) {
                 const std::string themes[] = {"campagne", "desert", "neige", "medieval", "robot", "fantome"};
                 menu.setThemeActuel(themes[action - 50]); 
                 etatJeu = 1; 
-                moteur.initialiserCarte(modeActuel);
+                moteur.initialiserCarte(modeActuel, difficulteIA);
             }
 
             // Logique d'interaction : Boutique
@@ -182,7 +214,7 @@ void Jeu::update(const Evenement& ev) {
     }
     else if (etatJeu == 3) { 
         int action = menu.update(ev);
-        if (action == 20) { etatJeu = 1; moteur.initialiserCarte(modeActuel); } 
+        if (action == 20) { etatJeu = 1; moteur.initialiserCarte(modeActuel, difficulteIA); }
         else if (action == 21) { 
             etatJeu = 0; 
             menu.setEtatMenu(0); 
