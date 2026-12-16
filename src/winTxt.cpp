@@ -26,7 +26,7 @@ void termMove(int x, int y) // deplace le curseur du terminal
     SetConsoleCursorPosition(console, origine);
 #else
     char t[16];
-    sprintf(t, "\033[%d;%dH", y, x);
+    snprintf(t, sizeof(t), "\033[%d;%dH", y, x);
     printf("%s", t);
 #endif
 }

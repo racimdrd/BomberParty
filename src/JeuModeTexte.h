@@ -7,7 +7,7 @@
 #define JEU_MODE_TEXTE_H
 
 class MoteurJeu;
-class Evenement; 
+struct Evenement;
 
 /**
  * @class JeuModeTexte

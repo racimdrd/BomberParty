@@ -37,7 +37,6 @@ private:
     std::vector<Bouton> boutons;    ///< Liste des boutons actuellement affichés à l'écran.
     int etatMenu;                   ///< Identifiant de la page en cours (ex: 0=Accueil, 3=Boutique).
     std::string themeActuel;        ///< Nom du thème visuel sélectionné.
-    int modeSelectionne;            ///< Mémorise le mode de jeu choisi avant le lancement.
     
     int ongletBoutique;             ///< Sous-page de la boutique (0 = Persos, 1 = Bombes, 2 = Explosions).
     int pageBombes;                 ///< Pagination spécifique pour la catégorie Bombes.
