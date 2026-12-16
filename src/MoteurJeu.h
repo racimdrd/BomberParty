@@ -11,6 +11,8 @@
 #include "Evenement.h"
 #include "Rectangle.h"
 
+class IA;
+
 /**
  * @class MoteurJeu
  * @brief Le cœur de la boucle de gameplay (La Physique et la Logique).
@@ -46,6 +48,12 @@ private:
      * @param seDeplace true si le joueur presse une touche directionnelle.
      */
     void gererActionJoueur(JoueurHumain* joueur, const Evenement& ev, bool veutPoserBombe, bool seDeplace);
+    void gererDeplacementIA(IA* ia, float dt);
+    bool deplacerAvecGlissement(Personnage* personnage, float dt);
+    bool collisionUniquementCoinObstacle(const Rectangle& ancienneHitbox,
+                                         const Rectangle& hitboxCible,
+                                         const Personnage* personnage,
+                                         bool mouvementVertical) const;
     
     /**
      * @brief Vérifie si un joueur marche sur un bonus et déclenche son effet.

@@ -13,7 +13,8 @@
  * pour déplacer les joueurs et interagir avec les menus.
  */
 struct Evenement {
-    bool quitter;           ///< true si le joueur a demandé à fermer la fenêtre (croix rouge ou Echap).
+    float deltaTime;        ///< Temps écoulé depuis la mise à jour précédente, en secondes.
+    bool quitter;           ///< true si le joueur a demandé à fermer la fenêtre (croix rouge ou X).
     bool pause;             ///< true si le joueur a appuyé sur la touche Pause.
     bool actionValider;     ///< true si la touche de validation (ex: Entrée) est pressée.
     int sourisX;            ///< Position X actuelle du curseur de la souris.
@@ -35,7 +36,7 @@ struct Evenement {
     bool j2_Bombe;          ///< true si la touche d'action du Joueur 2 (ex: Entrée) a été pressée.
 
     /**
-     * @brief Constructeur par défaut initialisant toutes les variables à false et 0.
+     * @brief Constructeur par défaut initialisant les entrées et le pas de temps.
      */
     Evenement(); 
 

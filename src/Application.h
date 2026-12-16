@@ -22,9 +22,6 @@ private:
     Jeu jeu;                 ///< L'instance du Modèle contenant les règles et la logique.
     JeuGraphique affichage;  ///< L'instance de la Vue gérant le rendu visuel et sonore.
 
-    Uint32 timerDeplacementJ1; ///< Chronomètre pour réguler la vitesse de déplacement du Joueur 1.
-    Uint32 timerDeplacementJ2; ///< Chronomètre pour réguler la vitesse de déplacement du Joueur 2.
-
     /**
      * @brief Lit les événements (clavier/souris) via SDL et remplit la structure Evenement.
      * @param ev Référence vers l'objet Evenement qui sera mis à jour avec les touches pressées.

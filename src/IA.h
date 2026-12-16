@@ -24,8 +24,11 @@ class IA : public Personnage {
 private:
     int niveau;                 ///< Niveau de difficulté ou de comportement de l'IA.
     MoteurJeu* leMoteur;        ///< Référence au moteur de jeu pour observer l'environnement.
-    int compteurReflexion;      ///< Compteur limitant la fréquence de calcul de l'IA pour économiser le processeur.
     std::chrono::time_point<std::chrono::steady_clock> dernierTemps; ///< Mémorise la dernière fois que l'IA a pris une décision.
+    bool decisionInitialisee;
+    Vecteur2D destination;
+    bool destinationActive;
+    bool destinationEvitement;
     std::vector<Vecteur2D> historiquePositions; ///< Mémorise les 5 dernières positions pour éviter les allers-retours.
 
     /**
@@ -64,6 +67,8 @@ private:
      * @param grille La grille mentale de la carte.
      */
     void chasserCible(JoueurHumain* cible, const std::vector<std::vector<int>>& grille);
+    bool aBombeActive() const;
+    void fixerDestination(const Vecteur2D& cible, bool evasion = false);
 
     // Variables liées à l'animation graphique
     int directionAnimation; ///< Orientation de l'IA (0: Bas, 1: Gauche, 2: Droite, 3: Haut).
@@ -91,6 +96,11 @@ public:
      * @brief Évalue la situation de la carte et décide du prochain état (Fuite ou Chasse).
      */
     void calculerDecision();
+
+    bool aUneDestination() const { return destinationActive; }
+    Vecteur2D getDestination() const { return destination; }
+    void terminerDestination();
+    void memoriserPosition();
 
     /**
      * @brief Récupère l'orientation actuelle de l'IA pour l'affichage graphique.

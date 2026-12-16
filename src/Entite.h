@@ -92,7 +92,7 @@ public:
      * @brief Génère et retourne la boîte de collision (Hitbox) de l'entité.
      * @return Un objet Rectangle correspondant à la position et aux dimensions actuelles.
      */
-    Rectangle getHitbox() const;
+    virtual Rectangle getHitbox() const;
 };
 
 #endif

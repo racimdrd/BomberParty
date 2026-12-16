@@ -9,6 +9,7 @@ Evenement::Evenement() {
 
 // Réinitialisation complète des états d'entrée utilisateur
 void Evenement::reinitialiser() {
+    deltaTime = 1.0f / 60.0f;
     quitter = pause = actionValider = clicSouris = false;
     
     j1_Haut = j1_Bas = j1_Gauche = j1_Droite = j1_Bombe = false;

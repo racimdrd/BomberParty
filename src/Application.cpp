@@ -5,8 +5,6 @@ using namespace std;
 #include "Application.h"
 
 Application::Application() {
-    timerDeplacementJ1 = 0;
-    timerDeplacementJ2 = 0;
 }
 
 Application::~Application() {}
@@ -14,7 +12,6 @@ Application::~Application() {}
 // Lecture des entrées utilisateur (Contrôleur)
 void Application::lireEntrees(Evenement& ev) {
     SDL_Event event;
-    Uint32 tempsActuel = SDL_GetTicks(); 
 
     // ==========================================
     // 1. Gestion des événements ponctuels
@@ -46,10 +43,9 @@ void Application::lireEntrees(Evenement& ev) {
     }
 
     // ==========================================
-    // 2. Traitement des déplacements continus
+    // 2. Lecture des déplacements maintenus
     // ==========================================
     const Uint8* state = SDL_GetKeyboardState(NULL);
-    Uint32 delai = 150; // Délai d'échantillonnage pour le mouvement
 
     // --- Définition du mapping des touches ---
     SDL_Scancode ctrl_J1_Haut   = SDL_SCANCODE_W; // Mappage directionnel (Ajusté pour disposition AZERTY)
@@ -62,39 +58,28 @@ void Application::lireEntrees(Evenement& ev) {
     SDL_Scancode ctrl_J2_Gauche = SDL_SCANCODE_LEFT;
     SDL_Scancode ctrl_J2_Droite = SDL_SCANCODE_RIGHT;
 
-    // --- Traitement des inputs - Joueur 1 ---
-    if (state[ctrl_J1_Haut] || state[ctrl_J1_Bas] || state[ctrl_J1_Gauche] || state[ctrl_J1_Droite]) {
-        if (tempsActuel - timerDeplacementJ1 > delai) {
-            
-            if (state[ctrl_J1_Haut]) ev.j1_Haut = true;
-            else if (state[ctrl_J1_Bas]) ev.j1_Bas = true;
-            else if (state[ctrl_J1_Gauche]) ev.j1_Gauche = true;
-            else if (state[ctrl_J1_Droite]) ev.j1_Droite = true;
-            
-            timerDeplacementJ1 = tempsActuel; 
-        }
-    }
+    ev.j1_Haut = state[ctrl_J1_Haut];
+    ev.j1_Bas = state[ctrl_J1_Bas];
+    ev.j1_Gauche = state[ctrl_J1_Gauche];
+    ev.j1_Droite = state[ctrl_J1_Droite];
 
-    // --- Traitement des inputs - Joueur 2 ---
-    if (state[ctrl_J2_Haut] || state[ctrl_J2_Bas] || state[ctrl_J2_Gauche] || state[ctrl_J2_Droite]) {
-        if (tempsActuel - timerDeplacementJ2 > delai) {
-            
-            if (state[ctrl_J2_Haut]) ev.j2_Haut = true;
-            else if (state[ctrl_J2_Bas]) ev.j2_Bas = true;
-            else if (state[ctrl_J2_Gauche]) ev.j2_Gauche = true;
-            else if (state[ctrl_J2_Droite]) ev.j2_Droite = true;
-            
-            timerDeplacementJ2 = tempsActuel; 
-        }
-    }
+    ev.j2_Haut = state[ctrl_J2_Haut];
+    ev.j2_Bas = state[ctrl_J2_Bas];
+    ev.j2_Gauche = state[ctrl_J2_Gauche];
+    ev.j2_Droite = state[ctrl_J2_Droite];
 }
 
 
 void Application::executer() {
     Evenement ev;
     ev.quitter = false;
+    Uint32 dernierFrame = SDL_GetTicks();
 
     while (!ev.quitter && jeu.getEtatJeu() != -1) {
+        Uint32 maintenant = SDL_GetTicks();
+        ev.deltaTime = static_cast<float>(maintenant - dernierFrame) / 1000.0f;
+        dernierFrame = maintenant;
+        if (ev.deltaTime > 0.05f) ev.deltaTime = 0.05f;
         
         // 1. Réinitialisation de l'état des événements
         ev.clicSouris = false; 

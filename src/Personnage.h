@@ -19,7 +19,7 @@ class Personnage : public Entite {
 protected:
     Vecteur2D direction;        ///< Vecteur de mouvement actuel (ex: {1, 0} pour la droite).
     int regard;                 ///< Direction du regard pour l'animation (0=Bas, 1=Haut, 2=Droite, 3=Gauche).
-    float vitesse;              ///< Vitesse de déplacement en pixels.
+    float vitesse;              ///< Vitesse de déplacement en unités logiques par seconde.
     bool estVivant;             ///< État de vie (true = vivant, false = mort).
     
     int nbBombesMax;            ///< Nombre maximum de bombes que le personnage peut poser simultanément.
@@ -36,7 +36,7 @@ public:
      * @brief Constructeur de base d'un Personnage.
      * @param position Position de départ.
      * @param dimension Taille de la hitbox.
-     * @param vit Vitesse de base.
+     * @param vit Vitesse de base en unités logiques par seconde.
      */
     Personnage(Vecteur2D position, Vecteur2D dimension, float vit);
     virtual ~Personnage() = default;
@@ -49,10 +49,13 @@ public:
     void setDirection(float dx, float dy);
 
     /**
-     * @brief Applique le vecteur de direction à la position actuelle selon le temps (dt).
-     * @param dt Ratio de temps ou multiplicateur de vitesse.
+     * @brief Déplace le personnage selon sa vitesse et un pas de temps en secondes.
+     * @param dt Temps écoulé, en secondes.
      */
     void deplacer(float dt);
+    void ajusterPosition(float dx, float dy);
+    Rectangle getHitbox() const override;
+    float getVitesse() const { return vitesse; }
 
     int getRegard() const { return regard; }
     

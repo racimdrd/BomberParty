@@ -72,6 +72,7 @@ void txtBoucle(Jeu & jeu) {
 
         Evenement ev;
         ev.reinitialiser();
+        ev.deltaTime = 0.1f;
 
         c = win.getCh();
         

@@ -1,6 +1,7 @@
 #include "JoueurHumain.h"
 #include "Bombe.h"
 #include "MoteurJeu.h"
+#include <cmath>
 #include <iostream>
 
 using namespace std;
@@ -52,7 +53,9 @@ void JoueurHumain::poserBombe(MoteurJeu* moteur) {
     if (!estVivant) return;
 
     if (compterBombesActives(moteur) < nbBombesMax) {
-        Vecteur2D posBombe(pos.x, pos.y);
+        Vecteur2D posBombe(
+            floor((pos.x + dim.x / 2.0f) / 10.0f) * 10.0f,
+            floor((pos.y + dim.y / 2.0f) / 10.0f) * 10.0f);
         Bombe* nouvelleBombe = new Bombe(posBombe, Vecteur2D(10.0f, 10.0f), getTempsExplosion(), porteeBombe, this);
         moteur->ajouterEntite(nouvelleBombe);
     }

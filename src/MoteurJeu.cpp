@@ -5,6 +5,8 @@
 #include "Bombe.h"
 #include "IA.h"
 #include "JoueurHumain.h"
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <cstdlib>
 #include <ctime>
@@ -12,6 +14,14 @@
 #include <string>
 
 using namespace std;
+
+namespace {
+constexpr float TAILLE_CASE = 10.0f;
+constexpr float VITESSE_PERSONNAGE = 45.0f;
+constexpr float SEUIL_GLISSEMENT_COIN = 4.0f;
+constexpr float PAS_MOUVEMENT_MAX = 1.0f / 60.0f;
+constexpr float EPSILON_MOUVEMENT = 0.0001f;
+}
 
 MoteurJeu::MoteurJeu() {
     toutesLesEntites.viderEtDetruire();
@@ -45,6 +55,11 @@ void MoteurJeu::update(const Evenement& ev) {
     
     gererRamassageBonus();
     mettreAJourMobiles();
+    for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
+        if (IA* ia = dynamic_cast<IA*>(toutesLesEntites.getElement(i))) {
+            if (!ia->estDetruit()) gererDeplacementIA(ia, ev.deltaTime);
+        }
+    }
     nettoyerEntitesMortes();
 }
 
@@ -74,14 +89,14 @@ void MoteurJeu::genererGrille() {
 }
 
 void MoteurJeu::genererActeurs(int modeJeu) {
-    joueurPrincipal = new JoueurHumain(Vecteur2D(10.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 10.0f, 1);
+    joueurPrincipal = new JoueurHumain(Vecteur2D(10.0f, 10.0f), Vecteur2D(10.0f, 10.0f), VITESSE_PERSONNAGE, 1);
     ajouterEntite(joueurPrincipal);
     
     if (modeJeu == 1 || modeJeu == 3) {
-        ajouterEntite(new IA(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f), 1.0f, 3, this)); 
+        ajouterEntite(new IA(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f), VITESSE_PERSONNAGE, 3, this));
     } 
     else if (modeJeu == 2 || modeJeu == 4) {
-        joueurSecondaire = new JoueurHumain(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f), 10.0f, 2);
+        joueurSecondaire = new JoueurHumain(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f), VITESSE_PERSONNAGE, 2);
         ajouterEntite(joueurSecondaire);
     }
 }
@@ -93,15 +108,132 @@ void MoteurJeu::gererActionJoueur(JoueurHumain* joueur, const Evenement& ev, boo
     joueur->gererTouches(ev); 
     if (veutPoserBombe) joueur->poserBombe(this);
     
-    if (seDeplace) {
-        Rectangle ancienneHitbox = joueur->getHitbox(); 
-        joueur->deplacer(1.0f);                         
-        
-        // Résolution de collision : annulation du vecteur de déplacement
-        if (testerCollisions(joueur->getHitbox(), joueur, &ancienneHitbox)) {
-            joueur->deplacer(-1.0f); 
+    float tempsRestant = max(0.0f, ev.deltaTime);
+    while (seDeplace && tempsRestant > EPSILON_MOUVEMENT) {
+        float pas = min(tempsRestant, PAS_MOUVEMENT_MAX);
+        deplacerAvecGlissement(joueur, pas);
+        tempsRestant -= pas;
+    }
+}
+
+void MoteurJeu::gererDeplacementIA(IA* ia, float dt) {
+    float tempsRestant = max(0.0f, dt);
+    while (ia->aUneDestination() && tempsRestant > EPSILON_MOUVEMENT) {
+        Vecteur2D destination = ia->getDestination();
+        float distanceX = destination.x - ia->getX();
+        float distanceY = destination.y - ia->getY();
+        if (fabs(distanceX) <= EPSILON_MOUVEMENT
+            && fabs(distanceY) <= EPSILON_MOUVEMENT) {
+            ia->memoriserPosition();
+            ia->terminerDestination();
+            break;
+        }
+
+        bool deplacerX;
+        if (fabs(distanceX) <= EPSILON_MOUVEMENT) deplacerX = false;
+        else if (fabs(distanceY) <= EPSILON_MOUVEMENT) deplacerX = true;
+        else deplacerX = fabs(distanceX) < fabs(distanceY);
+
+        float distanceAParcourir = deplacerX ? fabs(distanceX) : fabs(distanceY);
+        float vitesse = ia->getVitesse();
+        if (vitesse <= 0.0f) {
+            ia->terminerDestination();
+            break;
+        }
+
+        ia->setDirection(
+            deplacerX ? (distanceX > 0.0f ? 1.0f : -1.0f) : 0.0f,
+            deplacerX ? 0.0f : (distanceY > 0.0f ? 1.0f : -1.0f));
+
+        float pas = min(tempsRestant, PAS_MOUVEMENT_MAX);
+        pas = min(pas, distanceAParcourir / vitesse);
+        if (pas <= EPSILON_MOUVEMENT) break;
+
+        if (!deplacerAvecGlissement(ia, pas)) {
+            ia->terminerDestination();
+            break;
+        }
+        tempsRestant -= pas;
+
+        if (fabs(destination.x - ia->getX()) <= EPSILON_MOUVEMENT
+            && fabs(destination.y - ia->getY()) <= EPSILON_MOUVEMENT) {
+            ia->memoriserPosition();
+            ia->terminerDestination();
+            break;
         }
     }
+}
+
+bool MoteurJeu::collisionUniquementCoinObstacle(const Rectangle& ancienneHitbox,
+                                                const Rectangle& hitboxCible,
+                                                const Personnage* personnage,
+                                                bool mouvementVertical) const {
+    bool obstacleEnCoin = false;
+
+    for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
+        Entite* e = toutesLesEntites.getElement(i);
+        if (!e || e->estDetruit() || e == personnage || !e->estSolide()) continue;
+
+        Rectangle hitboxObstacle = e->getHitbox();
+        if (!hitboxCible.intersecte(hitboxObstacle)) continue;
+
+        if (dynamic_cast<Bombe*>(e) && ancienneHitbox.intersecte(hitboxObstacle)) continue;
+
+        if (!dynamic_cast<Obstacle*>(e)) return false;
+
+        float chevauchement = mouvementVertical
+            ? min(hitboxCible.x + hitboxCible.w, hitboxObstacle.x + hitboxObstacle.w)
+                - max(hitboxCible.x, hitboxObstacle.x)
+            : min(hitboxCible.y + hitboxCible.h, hitboxObstacle.y + hitboxObstacle.h)
+                - max(hitboxCible.y, hitboxObstacle.y);
+
+        if (chevauchement <= 0.0f || chevauchement >= SEUIL_GLISSEMENT_COIN) return false;
+        obstacleEnCoin = true;
+    }
+
+    return obstacleEnCoin;
+}
+
+bool MoteurJeu::deplacerAvecGlissement(Personnage* personnage, float dt) {
+    Rectangle ancienneHitbox = personnage->getHitbox();
+    float directionX = personnage->getDirectionX();
+    float directionY = personnage->getDirectionY();
+
+    personnage->deplacer(dt);
+    Rectangle hitboxCible = personnage->getHitbox();
+    if (!testerCollisions(hitboxCible, personnage, &ancienneHitbox)) return true;
+
+    personnage->deplacer(-dt);
+
+    bool mouvementVertical = directionY != 0.0f && directionX == 0.0f;
+    bool mouvementHorizontal = directionX != 0.0f && directionY == 0.0f;
+    if ((!mouvementVertical && !mouvementHorizontal)
+        || !collisionUniquementCoinObstacle(ancienneHitbox, hitboxCible, personnage, mouvementVertical)) {
+        return false;
+    }
+
+    float coordonnee = mouvementVertical ? personnage->getX() : personnage->getY();
+    float coordonneeAlignee = round(coordonnee / TAILLE_CASE) * TAILLE_CASE;
+    float correction = coordonneeAlignee - coordonnee;
+    if (fabs(correction) <= EPSILON_MOUVEMENT || fabs(correction) > SEUIL_GLISSEMENT_COIN) return false;
+
+    float correctionX = mouvementVertical ? correction : 0.0f;
+    float correctionY = mouvementHorizontal ? correction : 0.0f;
+    personnage->ajusterPosition(correctionX, correctionY);
+
+    if (testerCollisions(personnage->getHitbox(), personnage, &ancienneHitbox)) {
+        personnage->ajusterPosition(-correctionX, -correctionY);
+        return false;
+    }
+
+    personnage->deplacer(dt);
+    if (testerCollisions(personnage->getHitbox(), personnage, &ancienneHitbox)) {
+        personnage->deplacer(-dt);
+        personnage->ajusterPosition(-correctionX, -correctionY);
+        return false;
+    }
+
+    return true;
 }
 
 void MoteurJeu::gererRamassageBonus() {

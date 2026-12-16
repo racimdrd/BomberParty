@@ -17,14 +17,52 @@ inline float dist(float x1, float y1, float x2, float y2) { return sqrt(pow(x2 -
 
 IA::IA(Vecteur2D position, Vecteur2D dimension, float vit, int niv, MoteurJeu* moteur)
     : Personnage(position, dimension, vit) {
-    niveau = niv; leMoteur = moteur; compteurReflexion = 4; 
-    dernierTemps = chrono::steady_clock::now(); 
+    niveau = niv;
+    leMoteur = moteur;
+    dernierTemps = chrono::steady_clock::now();
+    decisionInitialisee = false;
+    destination = position;
+    destinationActive = false;
+    destinationEvitement = false;
 
     // Initialisation des variables de gestion de l'animation
     directionAnimation = 0;      
     frameAnimation = 0; 
     timerAnimation = 0; 
     maxFrames = 4;
+}
+
+void IA::fixerDestination(const Vecteur2D& cible, bool evasion) {
+    destination = cible;
+    destinationActive = true;
+    destinationEvitement = evasion;
+}
+
+void IA::terminerDestination() {
+    destinationActive = false;
+    destinationEvitement = false;
+    setDirection(0.0f, 0.0f);
+}
+
+void IA::memoriserPosition() {
+    Vecteur2D positionActuelle(pos.x, pos.y);
+    if (!historiquePositions.empty()
+        && historiquePositions.back().distance(positionActuelle) < 0.1f) {
+        return;
+    }
+
+    historiquePositions.push_back(positionActuelle);
+    if (historiquePositions.size() > 5) historiquePositions.erase(historiquePositions.begin());
+}
+
+bool IA::aBombeActive() const {
+    const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
+    for (int i = 0; i < toutes.getTaille(); i++) {
+        if (Bombe* bombe = dynamic_cast<Bombe*>(toutes.getElement(i))) {
+            if (!bombe->estDetruit() && bombe->getProprietaire() == nullptr) return true;
+        }
+    }
+    return false;
 }
 
 void IA::mettreAJour() {
@@ -55,24 +93,14 @@ void IA::mettreAJour() {
     }
 
     // ==========================================
-    // 2. Logique de déplacement et prise de décision
+    // 2. Décision de la prochaine destination
     // ==========================================
     auto t = chrono::steady_clock::now();
-    if (chrono::duration_cast<chrono::milliseconds>(t - dernierTemps).count() > 300) {
-        dernierTemps = t; 
+    if (!decisionInitialisee
+        || chrono::duration_cast<chrono::milliseconds>(t - dernierTemps).count() >= 100) {
+        dernierTemps = t;
+        decisionInitialisee = true;
         calculerDecision();
-
-        if (direction.x != 0 || direction.y != 0) {
-            Rectangle ancienneHitbox = getHitbox(); 
-            deplacer(10.0f); 
-            
-            if (leMoteur->testerCollisions(getHitbox(), this, &ancienneHitbox)) {
-                deplacer(-10.0f); setDirection(0, 0); compteurReflexion = 4; 
-            } else {
-                historiquePositions.push_back(Vecteur2D(pos.x, pos.y));
-                if (historiquePositions.size() > 5) historiquePositions.erase(historiquePositions.begin());
-            }
-        }
     }
 }
 
@@ -147,12 +175,15 @@ vector<vector<int>> IA::construireGrilleMentale() const {
 
 Bombe* IA::detecterDangerImminent() const {
     int iaX = grille(pos.x), iaY = grille(pos.y);
+    float centreX = pos.x + dim.x / 2.0f;
+    float centreY = pos.y + dim.y / 2.0f;
     const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
     
     for (int i=0; i<toutes.getTaille(); i++) {
         if (Bombe* b = dynamic_cast<Bombe*>(toutes.getElement(i))) {
             if (!b->estDetruit() && (iaX == grille(b->getX()) || iaY == grille(b->getY()))) {
-                if (dist(b->getX(), b->getY(), pos.x, pos.y) < b->getRayon() * 10.0f + 15.0f) {
+                if (dist(b->getX() + 5.0f, b->getY() + 5.0f, centreX, centreY)
+                    < b->getRayon() * 10.0f + 15.0f) {
                     return b;
                 }
             }
@@ -163,51 +194,90 @@ Bombe* IA::detecterDangerImminent() const {
 
 bool IA::tenterSurvie(Bombe* danger, const vector<vector<int>>& G) {
     int iaX = grille(pos.x), iaY = grille(pos.y), bX = grille(danger->getX()), bY = grille(danger->getY());
-    if (iaX != bX && iaY != bY) { setDirection(0, 0); return true; }
+    if (iaX != bX && iaY != bY) {
+        terminerDestination();
+        return true;
+    }
 
     int dx[]={1,-1,0,0}, dy[]={0,0,1,-1}, bDir=-1; float mScore=-9999;
+    int cibleX = iaX, cibleY = iaY;
     for (int i=0; i<4; i++) {
         int nx = iaX+dx[i], ny = iaY+dy[i];
         if (nx>=0 && nx<25 && ny>=0 && ny<12 && G[nx][ny]==0) {
             float s = dist(nx*10, ny*10, danger->getX(), danger->getY());
             if (nx!=bX && ny!=bY) s += 1000; 
-            if (s > mScore) { mScore = s; bDir = i; }
+            if (s > mScore) {
+                mScore = s;
+                bDir = i;
+                cibleX = nx;
+                cibleY = ny;
+            }
         }
     }
-    setDirection(bDir!=-1 ? dx[bDir] : 0, bDir!=-1 ? dy[bDir] : 0); 
+    if (bDir != -1) {
+        setDirection(dx[bDir], dy[bDir]);
+        fixerDestination(Vecteur2D(cibleX * 10.0f, cibleY * 10.0f), true);
+    } else {
+        terminerDestination();
+    }
     return true; 
 }
 
 void IA::chasserCible(JoueurHumain* cible, const vector<vector<int>>& G) {
-    float d = dist(cible->getX(), cible->getY(), pos.x, pos.y);
+    float d = dist(cible->getX() + 5.0f, cible->getY() + 5.0f,
+                   pos.x + dim.x / 2.0f, pos.y + dim.y / 2.0f);
     if (d <= 22.0f || (d > 30.0f && rand()%100 < 5)) {
-        leMoteur->ajouterEntite(new Bombe(Vecteur2D(pos.x, pos.y), Vecteur2D(10,10), getTempsExplosion(), getPorteeBombe(), nullptr));
-        setDirection((direction.x==0 && direction.y==0) ? 1 : -direction.x, (direction.x==0 && direction.y==0) ? 0 : -direction.y);
-        historiquePositions.clear(); return; 
+        if (aBombeActive()) {
+            terminerDestination();
+            return;
+        }
+
+        Vecteur2D positionBombe(
+            floor((pos.x + dim.x / 2.0f) / 10.0f) * 10.0f,
+            floor((pos.y + dim.y / 2.0f) / 10.0f) * 10.0f);
+        Bombe* bombe = new Bombe(positionBombe, Vecteur2D(10, 10),
+                                 getTempsExplosion(), getPorteeBombe(), nullptr);
+        leMoteur->ajouterEntite(bombe);
+        historiquePositions.clear();
+        tenterSurvie(bombe, G);
+        return;
     }
 
     Vecteur2D next = calculerCheminAStar(cible, G);
     if (next.x != -1.0f) {
         int nx = grille(next.x), ny = grille(next.y);
         if (nx>=0 && nx<25 && ny>=0 && ny<12 && G[nx][ny]==1) {
-            leMoteur->ajouterEntite(new Bombe(Vecteur2D(pos.x, pos.y), Vecteur2D(10,10), getTempsExplosion(), getPorteeBombe(), nullptr));
-            setDirection((direction.x==0 && direction.y==0) ? 1 : -direction.x, (direction.x==0 && direction.y==0) ? 0 : -direction.y);
-            historiquePositions.clear(); return;
+            if (aBombeActive()) {
+                terminerDestination();
+                return;
+            }
+
+            Vecteur2D positionBombe(
+                floor((pos.x + dim.x / 2.0f) / 10.0f) * 10.0f,
+                floor((pos.y + dim.y / 2.0f) / 10.0f) * 10.0f);
+            Bombe* bombe = new Bombe(positionBombe, Vecteur2D(10, 10),
+                                     getTempsExplosion(), getPorteeBombe(), nullptr);
+            leMoteur->ajouterEntite(bombe);
+            historiquePositions.clear();
+            tenterSurvie(bombe, G);
+            return;
         }
-        float sX = next.x - pos.x, sY = next.y - pos.y;
-        if (abs(sX) > 2.0f) setDirection(sX>0 ? 1 : -1, 0);
-        else if (abs(sY) > 2.0f) setDirection(0, sY>0 ? 1 : -1);
-        else setDirection(0, 0); 
-    } else setDirection(0, 0); 
+
+        fixerDestination(Vecteur2D(
+            next.x + (10.0f - dim.x) / 2.0f,
+            next.y + (10.0f - dim.y) / 2.0f));
+    } else {
+        terminerDestination();
+    }
 }
 
 void IA::calculerDecision() {
-    if (++compteurReflexion < 4) return;
-    compteurReflexion = 0; 
-    pos.x = grille(pos.x) * 10.0f; pos.y = grille(pos.y) * 10.0f;
-
     vector<vector<int>> G = construireGrilleMentale();
-    if (Bombe* danger = detecterDangerImminent()) { tenterSurvie(danger, G); return; }
+    if (Bombe* danger = detecterDangerImminent()) {
+        if (!destinationEvitement) tenterSurvie(danger, G);
+        return;
+    }
+    if (destinationActive) return;
 
     JoueurHumain* cible = nullptr;
     const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
@@ -222,5 +292,5 @@ void IA::calculerDecision() {
     }
 
     if (cible) chasserCible(cible, G);
-    else setDirection(0, 0);
+    else terminerDestination();
 }

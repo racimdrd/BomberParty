@@ -1,7 +1,12 @@
 #include "Personnage.h"
+#include <algorithm>
 #include <iostream>
 
 using namespace std;
+
+namespace {
+constexpr float TAILLE_HITBOX_PERSONNAGE = 8.0f;
+}
 
 Personnage::Personnage(Vecteur2D position, Vecteur2D dimension, float vit) 
     : Entite(position, dimension) 
@@ -35,6 +40,19 @@ void Personnage::deplacer(float dt) {
     if (!estVivant) return;
     pos.x += direction.x * vitesse * dt;
     pos.y += direction.y * vitesse * dt;
+}
+
+void Personnage::ajusterPosition(float dx, float dy) {
+    pos.x += dx;
+    pos.y += dy;
+}
+
+Rectangle Personnage::getHitbox() const {
+    float largeur = min(dim.x, TAILLE_HITBOX_PERSONNAGE);
+    float hauteur = min(dim.y, TAILLE_HITBOX_PERSONNAGE);
+    return Rectangle(pos.x + (dim.x - largeur) / 2.0f,
+                     pos.y + (dim.y - hauteur) / 2.0f,
+                     largeur, hauteur);
 }
 
 void Personnage::tuer() {
