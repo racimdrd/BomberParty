@@ -2,6 +2,7 @@
 obj/
 bin/*
 !bin/.gitkeep
+*.dSYM/
 
 # Fichiers de sauvegarde
 data/sauvegardes/*.txt
@@ -10,5 +11,7 @@ data/sauvegardes/*.txt
 doc/html/
 doc/latex/
 
-# Système macOS
+# Système macOS & Éditeur
 .DS_Store
+._*
+.vscode/
