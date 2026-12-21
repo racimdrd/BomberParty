@@ -51,6 +51,50 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
         }
     }
 
+    const ScoreMatch& score = jeu.getScoreMatch();
+    std::string format = jeu.getManchesPourGagner() == 2 ? "BO3"
+        : jeu.getManchesPourGagner() == 3 ? "BO5" : "1 MANCHE";
+    std::string camps = moteur.getModeActuel() == 1 || moteur.getModeActuel() == 3
+        ? "J1-IA" : "J1-J2";
+    std::string resume = format + " " + camps + " "
+        + std::to_string(score.victoiresJ1) + "-" + std::to_string(score.victoiresJ2)
+        + " MANCHE " + std::to_string(score.manchesJouees
+            + (jeu.getEtatJeu() == 2 || jeu.getEtatJeu() == 3 ? 0 : 1));
+    for (size_t i = 0; i < resume.size() && i < 40; i++) {
+        win.print(static_cast<int>(i), 14, resume[i]);
+    }
+
+    if (jeu.getEtatJeu() == 2) {
+        std::string resultat;
+        if (jeu.getResultatPartie() == 1 || jeu.getResultatPartie() == 3) {
+            resultat = "J1 gagne la manche";
+        } else if (jeu.getResultatPartie() == 4) {
+            resultat = "J2 gagne la manche";
+        } else if (jeu.getResultatPartie() == 2
+                   && (moteur.getModeActuel() == 1 || moteur.getModeActuel() == 3)) {
+            resultat = "IA gagne la manche";
+        } else {
+            resultat = "Double KO: manche rejouee";
+        }
+        for (size_t i = 0; i < resultat.size() && i < 40; i++) {
+            win.print(static_cast<int>(i), 15, resultat[i]);
+        }
+    } else if (jeu.getEtatJeu() == 3) {
+        std::string gagnant;
+        if (score.victoiresJ1 >= jeu.getManchesPourGagner()) {
+            gagnant = "J1 remporte le match";
+        } else if (moteur.getModeActuel() == 1 || moteur.getModeActuel() == 3) {
+            gagnant = "IA remporte le match";
+        } else {
+            gagnant = "J2 remporte le match";
+        }
+        for (size_t i = 0; i < gagnant.size() && i < 40; i++) {
+            win.print(static_cast<int>(i), 15, gagnant[i]);
+        }
+        const char* aide = "Enter: rejouer, x: quitter";
+        for (int i = 0; aide[i] && i < 40; i++) win.print(i, 16, aide[i]);
+    }
+
     win.draw();
 }
 

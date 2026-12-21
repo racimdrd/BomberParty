@@ -12,6 +12,7 @@
 #include <ctime>
 #include <fstream>
 #include <string>
+#include <vector>
 
 using namespace std;
 
@@ -26,6 +27,7 @@ constexpr float EPSILON_MOUVEMENT = 0.0001f;
 MoteurJeu::MoteurJeu() {
     toutesLesEntites.viderEtDetruire();
     partieTerminee = false;
+    niveauActuel = 1;
     difficulteIA = DifficulteIA::NORMAL;
     srand(time(NULL)); 
 }
@@ -34,7 +36,7 @@ MoteurJeu::~MoteurJeu() {
     toutesLesEntites.viderEtDetruire(); 
 }
 
-void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte) {
+void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte, int niveau) {
     // Libération des ressources mémoire et réinitialisation
     toutesLesEntites.viderEtDetruire();
     joueurPrincipal = nullptr;
@@ -42,6 +44,11 @@ void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte) {
     
     modeActuel = mode;
     difficulteIA = difficulte;
+    if (niveau < 1 || niveau > 3) {
+        cerr << "Niveau invalide (" << niveau << "), chargement de niveau1.txt." << endl;
+        niveau = 1;
+    }
+    niveauActuel = niveau;
     partieTerminee = false;
 
     // Instanciation du nouvel environnement de jeu
@@ -66,28 +73,43 @@ void MoteurJeu::update(const Evenement& ev) {
 }
 
 void MoteurJeu::genererGrille() {
-    ifstream fichier("data/cartes/niveau1.txt"); 
+    string chemin = "data/cartes/niveau" + to_string(niveauActuel) + ".txt";
+    ifstream fichier(chemin);
     
     if (!fichier.is_open()) {
-        cout << "Erreur d'E/S : Échec du chargement du fichier de niveau data/cartes/niveau1.txt" << endl;
+        cerr << "Erreur d'E/S : échec du chargement du fichier de niveau "
+             << chemin << endl;
         return; 
     }
 
+    vector<string> lignes;
     string ligne;
-    int y = 0; 
+    while (getline(fichier, ligne)) lignes.push_back(ligne);
+    if (lignes.size() != 12) {
+        cerr << "Carte invalide (" << chemin << ") : 12 lignes attendues." << endl;
+        return;
+    }
+
+    for (const string& ligneCarte : lignes) {
+        if (ligneCarte.size() != 25
+            || ligneCarte.find_first_not_of("#&.") != string::npos) {
+            cerr << "Carte invalide (" << chemin
+                 << ") : 25 colonnes et les caractères #, & ou . attendus." << endl;
+            return;
+        }
+    }
+
     Vecteur2D tailleCase(10.0f, 10.0f);
 
-    while (getline(fichier, ligne) && y < 12) {
-        for (size_t x = 0; x < ligne.length() && x < 25; x++) {            
-            char lettre = ligne[x];
+    for (size_t y = 0; y < lignes.size(); y++) {
+        for (size_t x = 0; x < lignes[y].length(); x++) {
+            char lettre = lignes[y][x];
             Vecteur2D positionBloc(x * 10.0f, y * 10.0f);
             
             if (lettre == '#') ajouterEntite(new Obstacle(positionBloc, tailleCase, false)); // Obstacle statique
             else if (lettre == '&') ajouterEntite(new Obstacle(positionBloc, tailleCase, true));  // Obstacle dynamique
         }
-        y++; 
     }
-    fichier.close(); 
 }
 
 void MoteurJeu::genererActeurs(int modeJeu, DifficulteIA difficulte) {
@@ -321,25 +343,26 @@ void MoteurJeu::nettoyerEntitesMortes() {
 }
 
 int MoteurJeu::getEtatPartie() const {
-    bool iaV = false; 
-    int nbJ = 0;
-    
-    for(int i = 0; i < toutesLesEntites.getTaille(); i++) {
-        if(dynamic_cast<JoueurHumain*>(toutesLesEntites.getElement(i))) nbJ++;
-        if(dynamic_cast<IA*>(toutesLesEntites.getElement(i))) iaV = true;
-    }
-    
-    if (modeActuel == 1 || modeActuel == 3) { // Conditions de victoire (Mode PvE)
-        if (nbJ == 0) return 2; 
-        if (!iaV) return 1; 
-    } 
-    else { // Conditions de victoire (Mode PvP)
-        if (nbJ <= 1) {
-            if (nbJ == 0) return 2; // Résolution de l'égalité (Draw)
-            
-            if (joueurPrincipal && !joueurPrincipal->estDetruit()) return 1; // Condition de victoire Joueur 1 remplie
-            if (joueurSecondaire && !joueurSecondaire->estDetruit()) return 3; // Condition de victoire Joueur 2 remplie
+    bool iaVivante = false;
+    for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
+        Entite* entite = toutesLesEntites.getElement(i);
+        if (entite && !entite->estDetruit() && dynamic_cast<IA*>(entite)) {
+            iaVivante = true;
         }
     }
-    return 0; // Maintien de la boucle de jeu
+
+    bool joueur1Vivant = joueurPrincipal && !joueurPrincipal->estDetruit();
+    bool joueur2Vivant = joueurSecondaire && !joueurSecondaire->estDetruit();
+
+    if (modeActuel == 1 || modeActuel == 3) {
+        if (!joueur1Vivant && !iaVivante) return 2;
+        if (!joueur1Vivant) return 3;
+        if (!iaVivante) return 1;
+    } 
+    else {
+        if (!joueur1Vivant && !joueur2Vivant) return 2;
+        if (!joueur1Vivant) return 3;
+        if (!joueur2Vivant) return 1;
+    }
+    return 0;
 }

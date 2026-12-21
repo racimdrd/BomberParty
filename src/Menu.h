@@ -92,6 +92,7 @@ public:
     void chargerBoutonsAvance();
     void chargerBoutonsChoixDifficulteIA();
     void chargerBoutonsChoixTheme(const std::string& difficulteIA = "");
+    void chargerBoutonsChoixCarteFormat(int niveau, int manchesPourGagner);
     void chargerBoutonsFin();
     void chargerBoutonsPause();
     void chargerBoutonsDemarrage();

@@ -78,6 +78,7 @@ Le but est de survivre en posant des bombes pour détruire les obstacles et éli
 * **Pause** : Touche `Échap` ou `P`.
 * **Quitter** : Touche `X` ou fermeture de la fenêtre.
 * **Paramètres** : Le menu principal permet de régler séparément musique et effets sonores, leur volume, et les touches de chaque joueur. La configuration est enregistrée dans `data/sauvegardes/config.txt`.
+* **Cartes et formats** : Après le choix du thème, sélectionnez un niveau (`niveau1.txt` à `niveau3.txt`) et un format (`1 manche`, `Bo3` ou `Bo5`). Une égalité relance la manche sans modifier le score. Le mode terminal utilise le niveau 1 et une manche par défaut.
 
 ---
 

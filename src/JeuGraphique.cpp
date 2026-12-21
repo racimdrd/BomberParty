@@ -14,6 +14,14 @@ using namespace std;
 
 // ================= CHARGEMENT DES RESSOURCES =================
 
+namespace {
+string nomFormatMatch(int manchesPourGagner) {
+    if (manchesPourGagner == 2) return "BO3";
+    if (manchesPourGagner == 3) return "BO5";
+    return "1 MANCHE";
+}
+}
+
 SDL_Texture* JeuGraphique::chargerImage(const char* c) {
     SDL_Surface* s = IMG_Load(c);
     if (!s) {
@@ -206,6 +214,25 @@ void JeuGraphique::dessinerLeMenu(const Jeu& jeu) {
     // 1. Rendu du titre contextuel
     // ==========================================
     dessinerTexte(menu.getTitreActuel().c_str(), 600, 150, {255, 215, 0, 255}); 
+    const bool pageChoixCarteFormat = jeu.getEtatJeu() == 0
+        && menu.getEtatMenu() == 11;
+    if (pageChoixCarteFormat) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 12, 16, 29, 190);
+        SDL_Rect panneauCarte = {300, 220, 1100, 150};
+        SDL_Rect panneauFormat = {300, 400, 1100, 150};
+        SDL_RenderFillRect(renderer, &panneauCarte);
+        SDL_RenderFillRect(renderer, &panneauFormat);
+        SDL_SetRenderDrawColor(renderer, 120, 135, 165, 150);
+        SDL_RenderDrawRect(renderer, &panneauCarte);
+        SDL_RenderDrawRect(renderer, &panneauFormat);
+        SDL_SetRenderDrawColor(renderer, 120, 135, 165, 100);
+        SDL_RenderDrawLine(renderer, 380, 385, 1320, 385);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+        dessinerTexte("CARTE", 800, 230, {255, 215, 0, 255});
+        dessinerTexte("FORMAT", 800, 410, {255, 215, 0, 255});
+    }
 
     // Rendu des métriques monétaires (Boutique)
     if (menu.getEtatMenu() == 3) {
@@ -271,7 +298,48 @@ void JeuGraphique::dessinerLeMenu(const Jeu& jeu) {
         }
         
         // --- Rendu du contenu du bouton ---
-        if (btn.id == 5) {
+        if (pageChoixCarteFormat && btn.id >= 60 && btn.id <= 66) {
+            const bool boutonPrincipal = btn.id == 66;
+            const bool selectionne = !btn.texte.empty() && btn.texte.front() == '[';
+            SDL_Rect cadre = {btn.x, btn.y, btn.w, btn.h};
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            if (boutonPrincipal) {
+                SDL_SetRenderDrawColor(renderer,
+                    btn.estSurvole ? 155 : 105, btn.estSurvole ? 115 : 78,
+                    24, 225);
+            } else if (selectionne) {
+                SDL_SetRenderDrawColor(renderer,
+                    btn.estSurvole ? 115 : 82, btn.estSurvole ? 90 : 64,
+                    28, 210);
+            } else {
+                SDL_SetRenderDrawColor(renderer,
+                    btn.estSurvole ? 70 : 35, btn.estSurvole ? 78 : 42,
+                    btn.estSurvole ? 100 : 57, btn.estSurvole ? 190 : 145);
+            }
+            SDL_RenderFillRect(renderer, &cadre);
+
+            if (boutonPrincipal || selectionne) {
+                SDL_SetRenderDrawColor(renderer, 255, 205, 70, 255);
+            } else if (btn.estSurvole) {
+                SDL_SetRenderDrawColor(renderer, 180, 190, 215, 220);
+            } else {
+                SDL_SetRenderDrawColor(renderer, 105, 115, 140, 180);
+            }
+            SDL_RenderDrawRect(renderer, &cadre);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+            SDL_Color couleurBouton = boutonPrincipal || selectionne
+                ? SDL_Color{255, 220, 120, 255}
+                : btn.estSurvole ? SDL_Color{255, 255, 255, 255}
+                                 : SDL_Color{205, 210, 220, 255};
+            int largeurTexte = 0;
+            int hauteurTexte = 0;
+            if (police) TTF_SizeText(police, btn.texte.c_str(),
+                                     &largeurTexte, &hauteurTexte);
+            int texteX = btn.x + (btn.w - largeurTexte) / 2;
+            int texteY = btn.y + (btn.h - hauteurTexte) / 2;
+            dessinerTexte(btn.texte.c_str(), texteX, texteY, couleurBouton);
+        } else if (btn.id == 5) {
             dessinerEngrenage(btn);
         } else if (btn.id == 501 || btn.id == 504) {
             continue;
@@ -522,6 +590,16 @@ void JeuGraphique::dessinerLeJeu(const Jeu& jeu) {
                 dessinerSprite(textures["ennemi"], px, py, 55, 55, 255, 255, 255);
             }
         }
+
+        int mancheAffichee = jeu.getScoreMatch().manchesJouees
+            + (jeu.getEtatJeu() == 2 || jeu.getEtatJeu() == 3 ? 0 : 1);
+        string adversaire = (jeu.getMoteur().getModeActuel() == 1
+                             || jeu.getMoteur().getModeActuel() == 3) ? "IA" : "J2";
+        string resumeMatch = nomFormatMatch(jeu.getManchesPourGagner())
+            + "  J1 " + to_string(jeu.getScoreMatch().victoiresJ1)
+            + " - " + to_string(jeu.getScoreMatch().victoiresJ2) + " " + adversaire
+            + "  MANCHE " + to_string(mancheAffichee);
+        dessinerTexte(resumeMatch.c_str(), 600, 25, {255, 255, 255, 255});
     }
 }
 
@@ -581,11 +659,45 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
 
             if (etatJeu == 2) {
                 int res = jeu.getResultatPartie();
-                const char* imagesFin[] = {"", "victoire", "gameover", "victoire_j1", "victoire_j2"};
-                if (res >= 1 && res <= 4) dessinerSprite(textures[imagesFin[res]], 550, 225, 600, 350, 0, 0, 0);
+                string resultatManche;
+                if (res == 1 || res == 3) resultatManche = "JOUEUR 1 REMPORTE LA MANCHE";
+                else if (res == 4) resultatManche = "JOUEUR 2 REMPORTE LA MANCHE";
+                else if ((jeu.getMoteur().getModeActuel() == 1
+                          || jeu.getMoteur().getModeActuel() == 3) && res == 2) {
+                    resultatManche = "L'IA REMPORTE LA MANCHE";
+                } else {
+                    resultatManche = "DOUBLE KO - MANCHE REJOUEE";
+                }
+                dessinerTexte(resultatManche.c_str(), 470, 280, {255, 255, 255, 255});
+
+                string adversaire = (jeu.getMoteur().getModeActuel() == 1
+                                     || jeu.getMoteur().getModeActuel() == 3)
+                    ? "IA" : "J2";
+                string score = "SCORE J1-" + adversaire + " : "
+                    + to_string(jeu.getScoreMatch().victoiresJ1) + " - "
+                    + to_string(jeu.getScoreMatch().victoiresJ2);
+                dessinerTexte(score.c_str(), 650, 350, {255, 215, 0, 255});
+                dessinerTexte(
+                    jeu.estMatchTermine() ? "MATCH TERMINE" : "MANCHE SUIVANTE",
+                    700, 420, {255, 255, 255, 255});
             } 
             else if (etatJeu == 3 || etatJeu == 4) {
                 dessinerLeMenu(jeu);
+                if (etatJeu == 3) {
+                    string vainqueur;
+                    if (jeu.getScoreMatch().victoiresJ1 >= jeu.getManchesPourGagner()) {
+                        vainqueur = "JOUEUR 1";
+                    } else if (jeu.getMoteur().getModeActuel() == 1
+                               || jeu.getMoteur().getModeActuel() == 3) {
+                        vainqueur = "IA";
+                    } else {
+                        vainqueur = "JOUEUR 2";
+                    }
+                    string scoreFinal = "MATCH TERMINE - " + vainqueur + " : "
+                        + to_string(jeu.getScoreMatch().victoiresJ1) + " - "
+                        + to_string(jeu.getScoreMatch().victoiresJ2);
+                    dessinerTexte(scoreFinal.c_str(), 500, 225, {255, 215, 0, 255});
+                }
             }
         }
     }

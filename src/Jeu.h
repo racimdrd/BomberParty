@@ -13,6 +13,31 @@
 #include "Configuration.h"
 #include <string>
 
+struct ScoreMatch {
+    int manchesRequises = 1;
+    int victoiresJ1 = 0;
+    int victoiresJ2 = 0;
+    int manchesJouees = 0;
+
+    void reinitialiser(int nombreRequis) {
+        manchesRequises = nombreRequis >= 1 && nombreRequis <= 3 ? nombreRequis : 1;
+        victoiresJ1 = 0;
+        victoiresJ2 = 0;
+        manchesJouees = 0;
+    }
+
+    bool enregistrerManche(int gagnant) {
+        ++manchesJouees;
+        if (gagnant == 1) ++victoiresJ1;
+        else if (gagnant == 2) ++victoiresJ2;
+        return estTermine();
+    }
+
+    bool estTermine() const {
+        return victoiresJ1 >= manchesRequises || victoiresJ2 >= manchesRequises;
+    }
+};
+
 /**
  * @class Jeu
  * @brief Contrôleur principal gérant l'état global du programme.
@@ -26,10 +51,15 @@ private:
     Menu menu;              ///< L'interface utilisateur pour la navigation hors-partie.
     int etatJeu;            ///< État global (0 = Menus, 1 = En jeu, 2 = Fin, -1 = Quitter).
 
-    int timerFin;           ///< Compteur pour l'écran de victoire/défaite (ex: 3 secondes).
-    int resultatPartie;     ///< Résultat (1 = Victoire J1, 2 = Game Over, 3 = Victoire J2).
+    float timerFin;         ///< Temps d'affichage du résultat de manche.
+    int resultatPartie;     ///< Résultat de manche (5 = égalité).
     int modeActuel;         ///< ID du mode de jeu en cours (ex: IA, 1v1, Local...).
     DifficulteIA difficulteIA;
+    int niveauActuel;
+    int manchesPourGagner;
+    ScoreMatch scoreMatch;
+    bool matchTermine;
+    bool modeTerminal;
     ProfilJoueur profil;    ///< Données persistantes (Skins, inventaire, crédits).
     Configuration configuration;
     int actionToucheEnAttente;
@@ -37,6 +67,8 @@ private:
     std::string messageParametres;
 
     void sauvegarderConfiguration();
+    void demarrerMatch();
+    void demarrerManche();
 
 public:
     /**
@@ -71,6 +103,10 @@ public:
      */
     int getEtatJeu() const { return etatJeu; }
     DifficulteIA getDifficulteIA() const { return difficulteIA; }
+    int getNiveauActuel() const { return niveauActuel; }
+    int getManchesPourGagner() const { return manchesPourGagner; }
+    const ScoreMatch& getScoreMatch() const { return scoreMatch; }
+    bool estMatchTermine() const { return matchTermine; }
 
     /**
      * @brief Récupère l'objet Menu en lecture seule.

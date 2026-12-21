@@ -23,6 +23,11 @@ Jeu::Jeu() {
     resultatPartie = 0; 
     modeActuel = 1;
     difficulteIA = DifficulteIA::NORMAL;
+    niveauActuel = 1;
+    manchesPourGagner = 1;
+    scoreMatch.reinitialiser(manchesPourGagner);
+    matchTermine = false;
+    modeTerminal = false;
     actionToucheEnAttente = -1;
     sliderEnCours = -1;
     configuration.charger();
@@ -34,10 +39,15 @@ Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
     resultatPartie = 0; 
     modeActuel = mode;
     this->difficulteIA = difficulteIA;
+    niveauActuel = 1;
+    manchesPourGagner = 1;
+    scoreMatch.reinitialiser(manchesPourGagner);
+    matchTermine = false;
+    modeTerminal = true;
     actionToucheEnAttente = -1;
     sliderEnCours = -1;
     configuration.charger();
-    moteur.initialiserCarte(mode, difficulteIA);
+    moteur.initialiserCarte(mode, difficulteIA, niveauActuel);
 }
 
 void Jeu::sauvegarderConfiguration() {
@@ -45,6 +55,19 @@ void Jeu::sauvegarderConfiguration() {
         std::cerr << "Erreur : impossible d'enregistrer la configuration dans "
                   << Configuration::CHEMIN_PAR_DEFAUT << std::endl;
     }
+}
+
+void Jeu::demarrerManche() {
+    timerFin = 0.0f;
+    resultatPartie = 0;
+    etatJeu = 1;
+    moteur.initialiserCarte(modeActuel, difficulteIA, niveauActuel);
+}
+
+void Jeu::demarrerMatch() {
+    scoreMatch.reinitialiser(manchesPourGagner);
+    matchTermine = false;
+    demarrerManche();
 }
 
 // =========================================================
@@ -98,6 +121,14 @@ void Jeu::update(const Evenement& ev) {
 
         if (action == 0) return; // Aucune interaction détectée
         if (action == -1) { etatJeu = -1; return; } // Requête de fermeture de l'application
+
+        if (action == 99 && menu.getEtatMenu() == 11) {
+            menu.setEtatMenu(4);
+            menu.chargerBoutonsChoixTheme(
+                (modeActuel == 1 || modeActuel == 3)
+                    ? nomDifficulteIA(difficulteIA) : "");
+            return;
+        }
 
         // =====================================
         // 1. Gestion des états de sauvegarde
@@ -215,8 +246,23 @@ void Jeu::update(const Evenement& ev) {
             else if (etatM == 4 && action >= 50 && action <= 55) {
                 const std::string themes[] = {"campagne", "desert", "neige", "medieval", "robot", "fantome"};
                 menu.setThemeActuel(themes[action - 50]); 
-                etatJeu = 1; 
-                moteur.initialiserCarte(modeActuel, difficulteIA);
+                menu.chargerBoutonsChoixCarteFormat(
+                    niveauActuel, manchesPourGagner);
+            }
+
+            else if (etatM == 11) {
+                if (action >= 60 && action <= 62) {
+                    niveauActuel = action - 59;
+                } else if (action >= 63 && action <= 65) {
+                    manchesPourGagner = action - 62;
+                } else if (action == 66) {
+                    demarrerMatch();
+                    return;
+                } else {
+                    return;
+                }
+                menu.chargerBoutonsChoixCarteFormat(
+                    niveauActuel, manchesPourGagner);
             }
 
             // Logique d'interaction : Boutique
@@ -284,27 +330,63 @@ void Jeu::update(const Evenement& ev) {
         moteur.update(ev);
         int etatPartie = moteur.getEtatPartie();
         
-        if (etatPartie != 0) {           
-            etatJeu = 2;                 
-            timerFin = 0;                
-            
+        if (etatPartie != 0) {
+            etatJeu = 2;
+            timerFin = 0.0f;
+
             if (modeActuel == 1 || modeActuel == 3) {
-                if (etatPartie == 1) { resultatPartie = 1; profil.ajouterCredits(1, 50); } 
-                else { resultatPartie = 2; profil.ajouterCredits(1, 10); }
-            } else { 
-                if (etatPartie == 1) { resultatPartie = 3; profil.ajouterCredits(1, 50); }
-                else if (etatPartie == 3) { resultatPartie = 4; profil.ajouterCredits(2, 50); }
-                else { resultatPartie = 2; }
+                if (etatPartie == 1) {
+                    resultatPartie = 1;
+                    scoreMatch.enregistrerManche(1);
+                } else if (etatPartie == 2) {
+                    resultatPartie = 5;
+                    scoreMatch.enregistrerManche(0);
+                } else {
+                    resultatPartie = 2;
+                    scoreMatch.enregistrerManche(2);
+                }
+            } else {
+                if (etatPartie == 1) {
+                    resultatPartie = 3;
+                    scoreMatch.enregistrerManche(1);
+                } else if (etatPartie == 3) {
+                    resultatPartie = 4;
+                    scoreMatch.enregistrerManche(2);
+                } else {
+                    resultatPartie = 5;
+                    scoreMatch.enregistrerManche(0);
+                }
+            }
+            matchTermine = scoreMatch.estTermine();
+            if (matchTermine) {
+                if (scoreMatch.victoiresJ1 >= manchesPourGagner) {
+                    profil.ajouterCredits(1, 50);
+                } else if (modeActuel == 1 || modeActuel == 3) {
+                    profil.ajouterCredits(1, 10);
+                } else {
+                    profil.ajouterCredits(2, 50);
+                }
             }
         }
     }
     else if (etatJeu == 2) { 
-        timerFin++;
-        if (timerFin >= 180) { etatJeu = 3; menu.chargerBoutonsFin(); }
+        timerFin += std::max(0.0f, ev.deltaTime);
+        if (timerFin >= 3.0f) {
+            if (matchTermine) {
+                etatJeu = 3;
+                menu.chargerBoutonsFin();
+            } else {
+                demarrerManche();
+            }
+        }
     }
     else if (etatJeu == 3) { 
+        if (modeTerminal && ev.actionValider) {
+            demarrerMatch();
+            return;
+        }
         int action = menu.update(ev);
-        if (action == 20) { etatJeu = 1; moteur.initialiserCarte(modeActuel, difficulteIA); }
+        if (action == 20) demarrerMatch();
         else if (action == 21) { 
             etatJeu = 0; 
             menu.setEtatMenu(0); 

@@ -39,6 +39,7 @@ int Menu::update(const Evenement& ev) {
 // Interfaces de navigation statiques
 // ==========================================
 void Menu::chargerBoutonsPrincipal() {
+    etatMenu = 0;
     titreActuel = "--- BOMBERPARTY ---";
     boutons.clear();
     boutons.push_back({650, 250, 400, 50, "MODE CLASSIQUE", 1, false});
@@ -146,10 +147,35 @@ void Menu::chargerBoutonsChoixTheme(const std::string& difficulteIA) {
         int y = 250 + (i / 2) * 100;      
         boutons.push_back({x, y, 350, 50, themes[i], 50 + i, false});
     }
-    boutons.push_back({30, 30, 420, 50, "RETOUR MENU PRINCIPAL", 99, false});
+    boutons.push_back({30, 30, 50, 50, "", 99, false});
+}
+
+void Menu::chargerBoutonsChoixCarteFormat(int niveau, int manchesPourGagner) {
+    etatMenu = 11;
+    titreActuel = "- CHOIX DE LA CARTE ET DU FORMAT -";
+    boutons.clear();
+
+    const int positionsX[] = {370, 720, 1070};
+    for (int i = 0; i < 3; i++) {
+        int numeroNiveau = i + 1;
+        std::string texteCarte = "NIVEAU " + std::to_string(numeroNiveau);
+        if (niveau == numeroNiveau) texteCarte = "[ " + texteCarte + " ]";
+        boutons.push_back({positionsX[i], 280, 260, 60, texteCarte, 60 + i, false});
+    }
+
+    const std::string formats[] = {"1 MANCHE", "BO3", "BO5"};
+    for (int i = 0; i < 3; i++) {
+        std::string texteFormat = formats[i];
+        if (manchesPourGagner == i + 1) texteFormat = "[ " + texteFormat + " ]";
+        boutons.push_back({positionsX[i], 465, 260, 60, texteFormat, 63 + i, false});
+    }
+
+    boutons.push_back({625, 625, 450, 60, "COMMENCER LE MATCH", 66, false});
+    boutons.push_back({30, 30, 50, 50, "", 99, false});
 }
 
 void Menu::chargerBoutonsFin() {
+    etatMenu = 12;
     titreActuel = "- TERMINE -";
     boutons.clear();
     boutons.push_back({650, 300, 400, 50, "REJOUER", 20, false});
@@ -157,6 +183,7 @@ void Menu::chargerBoutonsFin() {
 }
 
 void Menu::chargerBoutonsPause() {
+    etatMenu = 13;
     titreActuel = "- PAUSE -";
     boutons.clear();
     boutons.push_back({650, 350, 400, 50, "REPRENDRE", 30, false});

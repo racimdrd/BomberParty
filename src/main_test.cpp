@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <fstream>
 #include <thread>
+#include <vector>
 #include "Bombe.h"
 #include "Bonus.h"
 #include "Configuration.h"
@@ -510,7 +511,150 @@ void testErgonomieMenuParametres() {
     assert(reinitialiser && retour);
     assert(reinitialiser->x + reinitialiser->w < retour->x);
     assert(reinitialiser->texte == "REINITIALISER");
+
+    menu.chargerBoutonsChoixCarteFormat(2, 3);
+    assert(menu.getEtatMenu() == 11);
+    bool niveauSelectionne = false;
+    bool formatSelectionne = false;
+    bool boutonDemarrer = false;
+    bool niveau3DansLeBlocCentre = false;
+    bool actionPrincipaleEspacee = false;
+    for (const Bouton& bouton : menu.getBoutons()) {
+        niveauSelectionne = niveauSelectionne
+            || (bouton.id == 61 && bouton.texte == "[ NIVEAU 2 ]");
+        formatSelectionne = formatSelectionne
+            || (bouton.id == 65 && bouton.texte == "[ BO5 ]");
+        boutonDemarrer = boutonDemarrer || bouton.id == 66;
+        niveau3DansLeBlocCentre = niveau3DansLeBlocCentre
+            || (bouton.id == 62 && bouton.x + bouton.w < 1400);
+        actionPrincipaleEspacee = actionPrincipaleEspacee
+            || (bouton.id == 66 && bouton.y > 525);
+    }
+    assert(niveauSelectionne && formatSelectionne && boutonDemarrer);
+    assert(niveau3DansLeBlocCentre && actionPrincipaleEspacee);
+
+    menu.chargerBoutonsFin();
+    assert(menu.getEtatMenu() == 12);
+    menu.chargerBoutonsPause();
+    assert(menu.getEtatMenu() == 13);
+    menu.chargerBoutonsPrincipal();
+    assert(menu.getEtatMenu() == 0);
     cout << "-> Engrenage, sliders et boutons espacés OK !" << endl;
+}
+
+void testChargementDesCartesEtZonesDeSpawn() {
+    cout << "Test du chargement des trois cartes et des zones de spawn..." << endl;
+    const int spawnPoints[2][2] = {{1, 1}, {23, 10}};
+
+    for (int niveau = 1; niveau <= 3; niveau++) {
+        std::string chemin = "data/cartes/niveau" + std::to_string(niveau) + ".txt";
+        std::ifstream fichier(chemin);
+        assert(fichier.is_open());
+
+        std::vector<std::string> lignes;
+        std::string ligne;
+        while (std::getline(fichier, ligne)) lignes.push_back(ligne);
+        assert(lignes.size() == 12);
+
+        int nombreMursFixes = 0;
+        int nombreDestructibles = 0;
+        for (const std::string& ligneCarte : lignes) {
+            assert(ligneCarte.size() == 25);
+            for (char cellule : ligneCarte) {
+                assert(cellule == '#' || cellule == '&' || cellule == '.');
+                if (cellule == '#') ++nombreMursFixes;
+                if (cellule == '&') ++nombreDestructibles;
+            }
+        }
+        assert(nombreMursFixes == 114 && nombreDestructibles == 18);
+
+        for (const auto& spawn : spawnPoints) {
+            assert(lignes[spawn[1]][spawn[0]] == '.');
+            int casesLibresAutour = 0;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dy == 0) continue;
+                    int x = spawn[0] + dx;
+                    int y = spawn[1] + dy;
+                    if (lignes[y][x] == '.') ++casesLibresAutour;
+                }
+            }
+            assert(casesLibresAutour >= 2);
+        }
+
+        MoteurJeu moteur;
+        moteur.initialiserCarte(2, DifficulteIA::NORMAL, niveau);
+        assert(moteur.getNiveauActuel() == niveau);
+        int obstaclesCharges = 0;
+        const TableauDynamique& entites = moteur.getToutesLesEntites();
+        for (int i = 0; i < entites.getTaille(); i++) {
+            if (dynamic_cast<Obstacle*>(entites.getElement(i))) ++obstaclesCharges;
+        }
+        assert(obstaclesCharges == nombreMursFixes + nombreDestructibles);
+    }
+
+    cout << "-> Les trois cartes sont chargees avec des spawns degages !" << endl;
+}
+
+void testScoresBo3EtBo5() {
+    cout << "Test du score et des egalites en Bo3 et Bo5..." << endl;
+    ScoreMatch uneManche;
+    uneManche.reinitialiser(1);
+    assert(uneManche.enregistrerManche(1));
+
+    ScoreMatch bo3;
+    bo3.reinitialiser(2);
+    assert(!bo3.enregistrerManche(0));
+    assert(bo3.victoiresJ1 == 0 && bo3.victoiresJ2 == 0);
+    assert(!bo3.enregistrerManche(1));
+    assert(bo3.victoiresJ1 == 1 && bo3.victoiresJ2 == 0);
+    assert(!bo3.enregistrerManche(0));
+    assert(bo3.victoiresJ1 == 1 && bo3.victoiresJ2 == 0);
+    assert(bo3.enregistrerManche(1));
+    assert(bo3.victoiresJ1 == 2 && bo3.manchesJouees == 4);
+
+    ScoreMatch bo5;
+    bo5.reinitialiser(3);
+    assert(!bo5.enregistrerManche(2));
+    assert(!bo5.enregistrerManche(1));
+    assert(!bo5.enregistrerManche(0));
+    assert(!bo5.enregistrerManche(2));
+    assert(bo5.victoiresJ1 == 1 && bo5.victoiresJ2 == 2);
+    assert(bo5.enregistrerManche(2));
+    assert(bo5.victoiresJ1 == 1 && bo5.victoiresJ2 == 3);
+
+    Jeu jeuTerminal(1);
+    assert(jeuTerminal.getNiveauActuel() == 1);
+    assert(jeuTerminal.getManchesPourGagner() == 1);
+    cout << "-> Les victoires sont comptees, les egalites ne marquent pas !" << endl;
+}
+
+void testEgaliteEtVictoireDeLIA() {
+    cout << "Test du double KO en mode contre l'IA..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(1);
+    IA* ia = nullptr;
+    const TableauDynamique& entites = moteur.getToutesLesEntites();
+    for (int i = 0; i < entites.getTaille(); i++) {
+        if (IA* candidate = dynamic_cast<IA*>(entites.getElement(i))) ia = candidate;
+    }
+    assert(ia);
+    moteur.getJoueurPrincipal()->detruire();
+    ia->detruire();
+    assert(moteur.getEtatPartie() == 2);
+
+    moteur.initialiserCarte(1);
+    moteur.getJoueurPrincipal()->detruire();
+    IA* iaVivante = nullptr;
+    const TableauDynamique& nouvellesEntites = moteur.getToutesLesEntites();
+    for (int i = 0; i < nouvellesEntites.getTaille(); i++) {
+        if (IA* candidate = dynamic_cast<IA*>(nouvellesEntites.getElement(i))) {
+            iaVivante = candidate;
+        }
+    }
+    assert(iaVivante && moteur.getEtatPartie() == 3);
+
+    cout << "-> Le double KO est une egalite, l'IA vivante gagne la manche !" << endl;
 }
 
 int main() {
@@ -532,6 +676,9 @@ int main() {
     testSauvegardeChargementConfiguration();
     testConfigurationCorrompueEtConflitTouches();
     testErgonomieMenuParametres();
+    testChargementDesCartesEtZonesDeSpawn();
+    testScoresBo3EtBo5();
+    testEgaliteEtVictoireDeLIA();
     testProfilJoueur();
     
     cout << "========================================" << endl;

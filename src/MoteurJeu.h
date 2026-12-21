@@ -27,6 +27,7 @@ private:
     JoueurHumain* joueurSecondaire; ///< Pointeur de commodité vers le Joueur 2.
     bool partieTerminee;            ///< Drapeau indiquant si le jeu est fini (victoire/défaite).
     int modeActuel;                 ///< Identifiant du mode de jeu en cours (ex: JcE, JcJ).
+    int niveauActuel;
     DifficulteIA difficulteIA;
 
     /**
@@ -85,8 +86,10 @@ public:
      * @brief Nettoie la mémoire et génère une toute nouvelle carte prête à jouer.
      * @param modeJeu Le mode de jeu choisi pour la nouvelle partie.
      * @param difficulte Profil de décision pour l'IA (NORMAL par défaut).
+     * @param niveau Numéro du fichier de carte à charger, de 1 à 3.
      */
-    void initialiserCarte(int modeJeu, DifficulteIA difficulte = DifficulteIA::NORMAL);
+    void initialiserCarte(int modeJeu, DifficulteIA difficulte = DifficulteIA::NORMAL,
+                          int niveau = 1);
 
     /**
      * @brief Fonction maître exécutée à chaque frame pour faire avancer la physique du jeu.
@@ -96,7 +99,8 @@ public:
 
     /**
      * @brief Évalue si les conditions de victoire/défaite sont remplies.
-     * @return 0 si la partie continue, 1 pour Victoire J1, 2 pour Match Nul/GameOver, 3 pour Victoire J2.
+     * @return 0 si la partie continue, 1 pour Victoire J1, 2 pour un match nul,
+     *         3 pour Victoire J2 ou de l'IA.
      */
     int getEtatPartie() const;
 
@@ -120,6 +124,8 @@ public:
      * @return Le mode de jeu en entier.
      */
     int getModeActuel() const { return modeActuel; }
+    /** @brief Récupère le numéro de la carte chargée. */
+    int getNiveauActuel() const { return niveauActuel; }
     /** @brief Récupère la difficulté configurée pour l'IA. */
     DifficulteIA getDifficulteIA() const { return difficulteIA; }
     
