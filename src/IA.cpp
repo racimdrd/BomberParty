@@ -89,7 +89,7 @@ bool IA::aBombeActive() const {
     const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
     for (int i = 0; i < toutes.getTaille(); i++) {
         if (Bombe* bombe = dynamic_cast<Bombe*>(toutes.getElement(i))) {
-            if (!bombe->estDetruit() && bombe->getProprietaire() == nullptr) return true;
+            if (!bombe->estDetruit() && bombe->getIdProprietaire() == 0) return true;
         }
     }
     return false;

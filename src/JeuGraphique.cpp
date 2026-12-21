@@ -467,8 +467,8 @@ void JeuGraphique::dessinerUnBonus(Bonus* b, int px, int py) {
 
 
 void JeuGraphique::dessinerUneBombe(Bombe* b, const Jeu& jeu, int px, int py) {
-    int idProprio = 1;
-    if (JoueurHumain* jh = dynamic_cast<JoueurHumain*>(b->getProprietaire())) idProprio = jh->getIdJoueur();
+    int idProprio = b->getIdProprietaire();
+    if (idProprio < 1 || idProprio > 2) idProprio = 1;
     
     // Déclenchement de l'effet visuel d'explosion
     if (b->getTimer() < 0.5f) {
@@ -601,6 +601,19 @@ void JeuGraphique::dessinerLeJeu(const Jeu& jeu) {
             + "  MANCHE " + to_string(mancheAffichee);
         dessinerTexte(resumeMatch.c_str(), 600, 25, {255, 255, 255, 255});
     }
+
+    const MoteurJeu& moteur = jeu.getMoteur();
+    int secondesChrono = moteur.getSecondesChronoAffiche();
+    string texteChrono;
+    if (moteur.estMortSubiteActive() && moteur.getChronoManche() <= 0.0f) {
+        texteChrono = "MORT SUBITE +" + to_string(-secondesChrono) + " s";
+    } else {
+        texteChrono = "TEMPS: " + to_string(max(0, secondesChrono)) + " s";
+        if (moteur.estMortSubiteActive()) texteChrono += " - MORT SUBITE";
+    }
+    SDL_Color couleurChrono = moteur.estMortSubiteActive()
+        ? SDL_Color{255, 60, 60, 255} : SDL_Color{255, 255, 255, 255};
+    dessinerTexte(texteChrono.c_str(), 780, 62, couleurChrono);
 }
 
 

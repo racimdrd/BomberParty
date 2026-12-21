@@ -7,13 +7,29 @@
 
 using namespace std;
 
+namespace {
+constexpr float DELAI_REACTION_CHAINE = 0.05f;
+}
+
 Bombe::Bombe(Vecteur2D position, Vecteur2D dimension, float temps, int r, JoueurHumain* p) 
     : Entite(position, dimension) 
 {
     timer = temps;
     rayon = r;
-    poseur = p;
+    idPoseur = p ? p->getIdJoueur() : 0;
     sonJoue = false;
+}
+
+void Bombe::reagirExplosion() {
+    if (estDetruit() || reactionChainee) return;
+
+    reactionChainee = true;
+    timer = min(timer, DELAI_REACTION_CHAINE);
+}
+
+void Bombe::detruireSansExplosion() {
+    explosionAnnulee = true;
+    detruire();
 }
 
 void Bombe::mettreAJour() {
@@ -69,10 +85,6 @@ bool Bombe::traiterCaseExplosion(Rectangle rectTest, MoteurJeu* moteur) {
     }
     return bloqueSouffle; 
 }
-Personnage* Bombe::getProprietaire() const {
-    return poseur; 
-}
-
 int Bombe::getFlamme(int dirX, int dirY, const MoteurJeu& moteur) const {
     float tailleCase = 10.0f;
     int distance = 0;

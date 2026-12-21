@@ -11,6 +11,8 @@
 #include "Evenement.h"
 #include "Rectangle.h"
 #include "IA.h"
+#include <utility>
+#include <vector>
 
 /**
  * @class MoteurJeu
@@ -20,15 +22,26 @@
  * et nettoie la mémoire des entités détruites.
  */
 class MoteurJeu {
+public:
+    static constexpr float DUREE_MANCHE = 90.0f;
+    static constexpr float SEUIL_MORT_SUBITE = 35.0f;
+    static constexpr float INTERVALLE_BLOC_MORT_SUBITE = 0.9f;
+
 private:
     TableauDynamique toutesLesEntites; ///< L'unique conteneur mémoire possédant toutes les entités de la partie.
 
-    JoueurHumain* joueurPrincipal;  ///< Pointeur de commodité vers le Joueur 1.
-    JoueurHumain* joueurSecondaire; ///< Pointeur de commodité vers le Joueur 2.
+    JoueurHumain* joueurPrincipal = nullptr;  ///< Pointeur de commodité vers le Joueur 1.
+    JoueurHumain* joueurSecondaire = nullptr; ///< Pointeur de commodité vers le Joueur 2.
     bool partieTerminee;            ///< Drapeau indiquant si le jeu est fini (victoire/défaite).
     int modeActuel;                 ///< Identifiant du mode de jeu en cours (ex: JcE, JcJ).
     int niveauActuel;
     DifficulteIA difficulteIA;
+    float chronoManche = DUREE_MANCHE;
+    bool mortSubiteActive = false;
+    float tempsDepuisDernierBloc = 0.0f;
+    std::vector<std::pair<int, int>> spiraleMortSubite;
+    std::size_t prochaineCaseSpirale = 0;
+    int blocsMortSubiteCrees = 0;
 
     /**
      * @brief Lit le fichier texte du niveau et génère les murs correspondants.
@@ -65,6 +78,9 @@ private:
      * @brief Appelle la fonction mettreAJour() de toutes les entités vivantes.
      */
     void mettreAJourMobiles(float deltaTime);
+    void initialiserSpiraleMortSubite();
+    void mettreAJourMortSubite(float deltaTime);
+    void faireTomberBloc(int caseX, int caseY);
 
     /**
      * @brief Supprime définitivement de la mémoire toutes les entités marquées "estDetruitFlag = true".
@@ -128,6 +144,11 @@ public:
     int getNiveauActuel() const { return niveauActuel; }
     /** @brief Récupère la difficulté configurée pour l'IA. */
     DifficulteIA getDifficulteIA() const { return difficulteIA; }
+    float getChronoManche() const { return chronoManche; }
+    /** @brief Secondes arrondies pour l'affichage, négatives en temps supplémentaire. */
+    int getSecondesChronoAffiche() const;
+    bool estMortSubiteActive() const { return mortSubiteActive; }
+    int getNombreBlocsMortSubite() const { return blocsMortSubiteCrees; }
     
     /**
      * @brief Récupère la liste complète des entités (pour l'affichage graphique par exemple).

@@ -29,6 +29,11 @@ MoteurJeu::MoteurJeu() {
     partieTerminee = false;
     niveauActuel = 1;
     difficulteIA = DifficulteIA::NORMAL;
+    chronoManche = DUREE_MANCHE;
+    mortSubiteActive = false;
+    tempsDepuisDernierBloc = 0.0f;
+    prochaineCaseSpirale = 0;
+    blocsMortSubiteCrees = 0;
     srand(time(NULL)); 
 }
 
@@ -50,6 +55,12 @@ void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte, int niveau) 
     }
     niveauActuel = niveau;
     partieTerminee = false;
+    chronoManche = DUREE_MANCHE;
+    mortSubiteActive = false;
+    tempsDepuisDernierBloc = 0.0f;
+    prochaineCaseSpirale = 0;
+    blocsMortSubiteCrees = 0;
+    initialiserSpiraleMortSubite();
 
     // Instanciation du nouvel environnement de jeu
     genererActeurs(modeActuel, difficulteIA);
@@ -69,7 +80,89 @@ void MoteurJeu::update(const Evenement& ev) {
             if (!ia->estDetruit()) gererDeplacementIA(ia, ev.deltaTime);
         }
     }
+    mettreAJourMortSubite(ev.deltaTime);
     nettoyerEntitesMortes();
+}
+
+void MoteurJeu::initialiserSpiraleMortSubite() {
+    spiraleMortSubite.clear();
+    int gauche = 1;
+    int droite = 23;
+    int haut = 1;
+    int bas = 10;
+
+    while (gauche <= droite && haut <= bas) {
+        for (int x = gauche; x <= droite; ++x) spiraleMortSubite.emplace_back(x, haut);
+        ++haut;
+        for (int y = haut; y <= bas; ++y) spiraleMortSubite.emplace_back(droite, y);
+        --droite;
+        if (haut <= bas) {
+            for (int x = droite; x >= gauche; --x) spiraleMortSubite.emplace_back(x, bas);
+            --bas;
+        }
+        if (gauche <= droite) {
+            for (int y = bas; y >= haut; --y) spiraleMortSubite.emplace_back(gauche, y);
+            ++gauche;
+        }
+    }
+}
+
+void MoteurJeu::mettreAJourMortSubite(float deltaTime) {
+    float dt = max(0.0f, deltaTime);
+    chronoManche -= dt;
+
+    if (!mortSubiteActive && chronoManche <= SEUIL_MORT_SUBITE) {
+        mortSubiteActive = true;
+        tempsDepuisDernierBloc = max(0.0f, SEUIL_MORT_SUBITE - chronoManche);
+    } else if (mortSubiteActive) {
+        tempsDepuisDernierBloc += dt;
+    }
+
+    if (!mortSubiteActive) return;
+    while (tempsDepuisDernierBloc >= INTERVALLE_BLOC_MORT_SUBITE
+           && prochaineCaseSpirale < spiraleMortSubite.size()) {
+        tempsDepuisDernierBloc -= INTERVALLE_BLOC_MORT_SUBITE;
+        const auto& position = spiraleMortSubite[prochaineCaseSpirale++];
+        faireTomberBloc(position.first, position.second);
+    }
+}
+
+int MoteurJeu::getSecondesChronoAffiche() const {
+    if (chronoManche > 0.0f) return static_cast<int>(ceil(chronoManche));
+    return -static_cast<int>(floor(-chronoManche));
+}
+
+void MoteurJeu::faireTomberBloc(int caseX, int caseY) {
+    Rectangle zoneBloc(caseX * TAILLE_CASE, caseY * TAILLE_CASE,
+                       TAILLE_CASE, TAILLE_CASE);
+
+    for (int i = 0; i < toutesLesEntites.getTaille(); ++i) {
+        Entite* entite = toutesLesEntites.getElement(i);
+        Obstacle* obstacle = dynamic_cast<Obstacle*>(entite);
+        if (entite && !entite->estDetruit() && obstacle
+            && !obstacle->estDestructible()
+            && zoneBloc.intersecte(obstacle->getHitbox())) {
+            return;
+        }
+    }
+
+    for (int i = 0; i < toutesLesEntites.getTaille(); ++i) {
+        Entite* entite = toutesLesEntites.getElement(i);
+        if (!entite || entite->estDetruit()
+            || !zoneBloc.intersecte(entite->getHitbox())) continue;
+
+        if (Obstacle* obstacle = dynamic_cast<Obstacle*>(entite)) {
+            obstacle->detruireSansBonus();
+        } else if (Bombe* bombe = dynamic_cast<Bombe*>(entite)) {
+            bombe->detruireSansExplosion();
+        } else {
+            entite->detruire();
+        }
+    }
+
+    ajouterEntite(new Obstacle(Vecteur2D(caseX * TAILLE_CASE, caseY * TAILLE_CASE),
+                              Vecteur2D(TAILLE_CASE, TAILLE_CASE), false));
+    ++blocsMortSubiteCrees;
 }
 
 void MoteurJeu::genererGrille() {
@@ -323,12 +416,13 @@ void MoteurJeu::nettoyerEntitesMortes() {
         if (e && e->estDetruit()) {
             
             if (Bombe* b = dynamic_cast<Bombe*>(e)) {
-                b->exploser(this); 
+                if (b->doitExploser()) b->exploser(this);
             } 
             
             // Génération d'entité Bonus post-destruction selon la probabilité
             if (Obstacle* o = dynamic_cast<Obstacle*>(e)) {
-                if (o->estDestructible() && (modeActuel == 3 || modeActuel == 4) && (rand() % 100 < 80)) {
+                if (o->estDestructible() && o->peutGenererBonus()
+                    && (modeActuel == 3 || modeActuel == 4) && (rand() % 100 < 80)) {
                     ajouterEntite(new Bonus(Vecteur2D(e->getX(), e->getY()), Vecteur2D(10, 10), (rand() % 8) + 1));
                 }
             }

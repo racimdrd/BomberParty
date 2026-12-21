@@ -42,7 +42,8 @@ int JoueurHumain::compterBombesActives(MoteurJeu* moteur) const {
     
     for (int i = 0; i < toutes.getTaille(); i++) {
         Bombe* b = dynamic_cast<Bombe*>(toutes.getElement(i));
-        if (b != nullptr && !b->estDetruit() && b->getProprietaire() == this) {
+        if (b != nullptr && !b->estDetruit()
+            && b->getIdProprietaire() == idJoueur) {
             bombesActives++;
         }
     }

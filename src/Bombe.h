@@ -9,7 +9,6 @@
 #include "Entite.h"
 
 class MoteurJeu;
-class Personnage;
 class JoueurHumain;
 
 /**
@@ -22,8 +21,10 @@ class Bombe : public Entite {
 private:
     float timer;            ///< Temps restant en secondes avant l'explosion.
     int rayon;              ///< Portée de l'explosion en nombre de cases.
-    JoueurHumain* poseur;   ///< Pointeur vers le joueur ayant posé la bombe.
+    int idPoseur;           ///< Identifiant du joueur, stable après sa suppression.
     bool sonJoue = false;   ///< Sécurité pour garantir que le son d'explosion n'est joué qu'une fois.
+    bool reactionChainee = false;
+    bool explosionAnnulee = false;
 
     /**
      * @brief Traite l'explosion sur une case spécifique (détruit murs, blesse entités).
@@ -55,6 +56,9 @@ public:
      * @param moteur Pointeur vers le moteur de jeu.
      */
     void exploser(MoteurJeu* moteur);
+    void reagirExplosion() override;
+    void detruireSansExplosion();
+    bool doitExploser() const { return !explosionAnnulee; }
     
     /**
      * @brief Récupère le temps restant avant l'explosion.
@@ -78,10 +82,9 @@ public:
     int getRayon() const { return rayon; }
 
     /**
-     * @brief Récupère le joueur qui a posé la bombe.
-     * @return Pointeur vers le Personnage (JoueurHumain).
+     * @brief Récupère l'identifiant du joueur qui a posé la bombe (0 pour l'IA).
      */
-    Personnage* getProprietaire() const;
+    int getIdProprietaire() const { return idPoseur; }
 
     /**
      * @brief Indique si la bombe bloque les déplacements (collision).

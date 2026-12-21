@@ -13,3 +13,8 @@ void Obstacle::reagirExplosion() {
         detruire(); 
     }
 }
+
+void Obstacle::detruireSansBonus() {
+    bonusPossible = false;
+    detruire();
+}

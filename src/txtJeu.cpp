@@ -1,4 +1,5 @@
 #include <iostream>
+#include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -52,6 +53,18 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
     }
 
     const ScoreMatch& score = jeu.getScoreMatch();
+    int secondesChrono = moteur.getSecondesChronoAffiche();
+    std::string chrono;
+    if (moteur.estMortSubiteActive() && moteur.getChronoManche() <= 0.0f) {
+        chrono = "MORT SUBITE +" + std::to_string(-secondesChrono) + "s";
+    } else {
+        chrono = "TEMPS " + std::to_string(std::max(0, secondesChrono)) + "s";
+        if (moteur.estMortSubiteActive()) chrono += " - MORT SUBITE";
+    }
+    for (size_t i = 0; i < chrono.size() && i < 40; i++) {
+        win.print(static_cast<int>(i), 12, chrono[i]);
+    }
+
     std::string format = jeu.getManchesPourGagner() == 2 ? "BO3"
         : jeu.getManchesPourGagner() == 3 ? "BO5" : "1 MANCHE";
     std::string camps = moteur.getModeActuel() == 1 || moteur.getModeActuel() == 3

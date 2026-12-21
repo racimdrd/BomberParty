@@ -88,7 +88,7 @@ void testDeplacementFluideEtGlissementCoin() {
     const TableauDynamique& entites = moteur.getToutesLesEntites();
     for (int i = 0; i < entites.getTaille(); i++) {
         if (Bombe* bombe = dynamic_cast<Bombe*>(entites.getElement(i))) {
-            if (bombe->getProprietaire() == joueur) {
+            if (bombe->getIdProprietaire() == joueur->getIdJoueur()) {
                 bombeAlignee = bombe->getX() == 20.0f && bombe->getY() == 30.0f;
             }
         }
@@ -657,6 +657,225 @@ void testEgaliteEtVictoireDeLIA() {
     cout << "-> Le double KO est une egalite, l'IA vivante gagne la manche !" << endl;
 }
 
+void testBombeApresMortDuPoseur() {
+    cout << "Test de la bombe apres suppression de son poseur..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2);
+    JoueurHumain* poseur = moteur.getJoueurPrincipal();
+    Bombe* bombe = new Bombe(
+        Vecteur2D(100.0f, 50.0f), Vecteur2D(10.0f, 10.0f), 5.0f, 2, poseur);
+    moteur.ajouterEntite(bombe);
+
+    poseur->detruire();
+    Evenement ev;
+    ev.deltaTime = 0.0f;
+    moteur.update(ev);
+
+    assert(moteur.getJoueurPrincipal() == nullptr);
+    assert(bombe->getIdProprietaire() == 1);
+
+    ev.reinitialiser();
+    ev.deltaTime = 0.0f;
+    ev.j2_Bombe = true;
+    moteur.update(ev);
+    bool joueur2PoseSaBombe = false;
+    const TableauDynamique& entites = moteur.getToutesLesEntites();
+    for (int i = 0; i < entites.getTaille(); i++) {
+        if (Bombe* bombeJoueur = dynamic_cast<Bombe*>(entites.getElement(i))) {
+            if (bombeJoueur->getIdProprietaire() == 2) joueur2PoseSaBombe = true;
+        }
+    }
+    assert(joueur2PoseSaBombe);
+}
+
+void testReactionEnChaineDesBombes() {
+    cout << "Test des reactions en chaine des bombes..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2);
+    Bombe* premiere = new Bombe(
+        Vecteur2D(50.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 0.01f, 2, nullptr);
+    Bombe* seconde = new Bombe(
+        Vecteur2D(60.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 5.0f, 2, nullptr);
+    moteur.ajouterEntite(premiere);
+    moteur.ajouterEntite(seconde);
+
+    Evenement ev;
+    ev.deltaTime = 0.02f;
+    moteur.update(ev);
+    assert(seconde->getTimer() > 0.049f && seconde->getTimer() <= 0.05f);
+    assert(!seconde->estDetruit());
+
+    ev.deltaTime = 0.05f;
+    moteur.update(ev);
+    int bombesRestantes = 0;
+    const TableauDynamique& entites = moteur.getToutesLesEntites();
+    for (int i = 0; i < entites.getTaille(); ++i) {
+        if (dynamic_cast<Bombe*>(entites.getElement(i))) ++bombesRestantes;
+    }
+    assert(bombesRestantes == 0);
+    cout << "-> La bombe voisine explose apres le court delai, sans boucle !" << endl;
+}
+
+void testMortSubiteEtReinitialisation() {
+    cout << "Test de la mort subite, de la spirale et de son reset..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2);
+    moteur.getJoueurPrincipal()->ajusterPosition(60.0f, 70.0f);
+
+    Evenement ev;
+    ev.deltaTime = 56.0f;
+    moteur.update(ev);
+    assert(moteur.estMortSubiteActive());
+    assert(std::fabs(moteur.getChronoManche() - 34.0f) < 0.01f);
+    assert(moteur.getNombreBlocsMortSubite() == 1);
+
+    auto blocPresent = [&](float x, float y) {
+        const TableauDynamique& entites = moteur.getToutesLesEntites();
+        for (int i = 0; i < entites.getTaille(); ++i) {
+            Obstacle* obstacle = dynamic_cast<Obstacle*>(entites.getElement(i));
+            if (obstacle && !obstacle->estDestructible()
+                && obstacle->getX() == x && obstacle->getY() == y) return true;
+        }
+        return false;
+    };
+    assert(blocPresent(10.0f, 10.0f));
+
+    ev.deltaTime = 0.81f;
+    moteur.update(ev);
+    assert(moteur.getNombreBlocsMortSubite() == 2);
+    assert(blocPresent(20.0f, 10.0f));
+
+    moteur.initialiserCarte(2);
+    assert(std::fabs(moteur.getChronoManche() - MoteurJeu::DUREE_MANCHE) < 0.01f);
+    assert(!moteur.estMortSubiteActive());
+    assert(moteur.getNombreBlocsMortSubite() == 0);
+
+    MoteurJeu ecrasement;
+    ecrasement.initialiserCarte(2);
+    JoueurHumain* joueur2 = nullptr;
+    const TableauDynamique& entitesInitiales = ecrasement.getToutesLesEntites();
+    for (int i = 0; i < entitesInitiales.getTaille(); ++i) {
+        if (JoueurHumain* joueur = dynamic_cast<JoueurHumain*>(entitesInitiales.getElement(i))) {
+            if (joueur->getIdJoueur() == 2) joueur2 = joueur;
+        }
+    }
+    assert(joueur2);
+    joueur2->ajusterPosition(-50.0f, -20.0f);
+    ecrasement.ajouterEntite(new Bombe(
+        Vecteur2D(10.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 100.0f, 2, nullptr));
+    ecrasement.ajouterEntite(new Bonus(
+        Vecteur2D(30.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 1));
+    ev.deltaTime = 57.8f;
+    ecrasement.update(ev);
+    assert(ecrasement.getJoueurPrincipal() == nullptr);
+    assert(!joueur2->estDetruit());
+    assert(ecrasement.getEtatPartie() == 3);
+
+    int bombesOuBonusRestants = 0;
+    const TableauDynamique& entitesApresChute = ecrasement.getToutesLesEntites();
+    for (int i = 0; i < entitesApresChute.getTaille(); ++i) {
+        Entite* entite = entitesApresChute.getElement(i);
+        if (dynamic_cast<Bombe*>(entite) || dynamic_cast<Bonus*>(entite)) {
+            ++bombesOuBonusRestants;
+        }
+    }
+    assert(bombesOuBonusRestants == 0);
+    cout << "-> Les blocs suivent la spirale, ecrasent et nettoient; le reset est propre !" << endl;
+}
+
+void testChronoAffichePendantMortSubite() {
+    cout << "Test de synchronisation du chrono et de la mort subite..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2);
+    moteur.getJoueurPrincipal()->ajusterPosition(60.0f, 70.0f);
+
+    Evenement ev;
+    ev.deltaTime = 56.0f;
+    moteur.update(ev);
+    assert(moteur.estMortSubiteActive());
+    assert(moteur.getSecondesChronoAffiche() == 34);
+
+    ev.deltaTime = 34.0f;
+    moteur.update(ev);
+    assert(moteur.estMortSubiteActive());
+    assert(std::fabs(moteur.getChronoManche()) < 0.01f);
+    assert(moteur.getSecondesChronoAffiche() == 0);
+    int blocsAZero = moteur.getNombreBlocsMortSubite();
+
+    ev.deltaTime = 5.2f;
+    moteur.update(ev);
+    assert(moteur.estMortSubiteActive());
+    assert(moteur.getChronoManche() < 0.0f);
+    assert(moteur.getSecondesChronoAffiche() == -5);
+    assert(moteur.getNombreBlocsMortSubite() > blocsAZero);
+    cout << "-> Le chrono affiche le temps supplementaire pendant la spirale !" << endl;
+}
+
+void testTransitionApresMortEtFinDeManche() {
+    cout << "Test des transitions apres mort, egalite et fin de manche..." << endl;
+    Jeu egalite(2);
+    JoueurHumain* joueur1 = egalite.getMoteur().getJoueurPrincipal();
+    JoueurHumain* joueur2 = nullptr;
+    const TableauDynamique& entitesEgalite =
+        egalite.getMoteur().getToutesLesEntites();
+    for (int i = 0; i < entitesEgalite.getTaille(); i++) {
+        if (JoueurHumain* joueur =
+                dynamic_cast<JoueurHumain*>(entitesEgalite.getElement(i))) {
+            if (joueur->getIdJoueur() == 2) joueur2 = joueur;
+        }
+    }
+    assert(joueur1 && joueur2);
+    joueur1->ajusterPosition(60.0f, 70.0f);
+    joueur2->ajusterPosition(-50.0f, -20.0f);
+
+    Evenement ev;
+    ev.deltaTime = 56.0f;
+    egalite.getMoteur().update(ev);
+    assert(egalite.getMoteur().estMortSubiteActive());
+    assert(egalite.getMoteur().getNombreBlocsMortSubite() == 1);
+
+    joueur1->detruire();
+    joueur2->detruire();
+    ev.deltaTime = 0.1f;
+    egalite.update(ev);
+    assert(egalite.getEtatJeu() == 2);
+    assert(egalite.getScoreMatch().victoiresJ1 == 0);
+    assert(egalite.getScoreMatch().victoiresJ2 == 0);
+    assert(egalite.getScoreMatch().manchesJouees == 1);
+
+    ev.deltaTime = 3.0f;
+    egalite.update(ev);
+    assert(egalite.getEtatJeu() == 1);
+    assert(egalite.getMoteur().getNiveauActuel() == 1);
+    assert(egalite.getScoreMatch().manchesJouees == 1);
+    assert(std::fabs(egalite.getMoteur().getChronoManche()
+                     - MoteurJeu::DUREE_MANCHE) < 0.01f);
+    assert(!egalite.getMoteur().estMortSubiteActive());
+    assert(egalite.getMoteur().getNombreBlocsMortSubite() == 0);
+
+    Jeu finDeMatch(2);
+    JoueurHumain* perdant = nullptr;
+    const TableauDynamique& entitesFin =
+        finDeMatch.getMoteur().getToutesLesEntites();
+    for (int i = 0; i < entitesFin.getTaille(); i++) {
+        if (JoueurHumain* joueur =
+                dynamic_cast<JoueurHumain*>(entitesFin.getElement(i))) {
+            if (joueur->getIdJoueur() == 2) perdant = joueur;
+        }
+    }
+    assert(perdant);
+    perdant->detruire();
+    ev.deltaTime = 0.1f;
+    finDeMatch.update(ev);
+    assert(finDeMatch.getEtatJeu() == 2 && finDeMatch.estMatchTermine());
+    assert(finDeMatch.getScoreMatch().victoiresJ1 == 1);
+
+    ev.deltaTime = 3.0f;
+    finDeMatch.update(ev);
+    assert(finDeMatch.getEtatJeu() == 3);
+    assert(finDeMatch.getMenu().getEtatMenu() != 11);
+}
+
 int main() {
     cout << "========================================" << endl;
     cout << "   LANCEMENT DES TESTS DE REGRESSION    " << endl;
@@ -679,6 +898,11 @@ int main() {
     testChargementDesCartesEtZonesDeSpawn();
     testScoresBo3EtBo5();
     testEgaliteEtVictoireDeLIA();
+    testBombeApresMortDuPoseur();
+    testReactionEnChaineDesBombes();
+    testMortSubiteEtReinitialisation();
+    testChronoAffichePendantMortSubite();
+    testTransitionApresMortEtFinDeManche();
     testProfilJoueur();
     
     cout << "========================================" << endl;

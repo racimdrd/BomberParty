@@ -16,6 +16,7 @@
 class Obstacle : public Entite {
 private:
     bool destructible; ///< true si l'obstacle peut être détruit par une bombe, false sinon.
+    bool bonusPossible = true;
 
 public:
     /**
@@ -54,6 +55,8 @@ public:
      * * S'il est destructible, il se marque comme `estDetruitFlag = true`.
      */
     void reagirExplosion() override;
+    void detruireSansBonus();
+    bool peutGenererBonus() const { return bonusPossible; }
 };
 
 #endif
