@@ -1,94 +1,80 @@
-# Bomberparty 💣
+# Bomberparty
 
-**Projet LIFAPCD - Université Lyon 1**
+Bomberparty est un jeu d'arène local en C++17 et SDL2. Choisissez un thème et une carte, puis affrontez une à trois IA ou jouez en local à deux. Le jeu propose une vue graphique SDL et une version jouable dans le terminal.
 
-![Aperçu du jeu Bomberparty](doc/capture_jeu.png)
+## Captures
 
-## 👥 Informations Factuelles
-- **Étudiant 1** : Racim DERRADJI - n° 12300632
-- **Étudiant 2** : Abdurrahim AKSOY - n° 2311960
+![Capture du jeu](doc/capture_jeu.png)
 
----
 
-## 📂 Organisation de l'archive
+## Fonctionnalités
 
-L'archive du projet est structurée de la manière suivante :
+- Physique continue : déplacements sous-pasés, collisions et glissement le long des obstacles.
+- Trois niveaux de difficulté pour l'IA.
+- Trois cartes (`niveau1.txt` à `niveau3.txt`).
+- Modes Classique et Avancé : choix de 1, 2 ou 3 IA, avec apparences et bombes distinctes.
+- Matchs en une manche, Bo3 ou Bo5, avec score par combattant.
+- Réactions en chaîne des bombes et mort subite avec blocs tombant en spirale.
+- Statistiques de fin de match et records locaux persistants.
+- Menu Paramètres : volume séparé de la musique et des effets sonores, ainsi que remappage des touches.
+- Mode terminal, configuré par défaut avec la carte 1 et une manche.
 
-- **`/src`** : Contient l'intégralité du code source (`.cpp` et `.h`).
-- **`/data`** : Contient tous les assets (images, musiques, sons, polices TTF, thèmes).
-- **`/doc`** : Contient la documentation et les visuels :
-  - `capture_jeu.png` : Capture d'écran du jeu.
-  - `diagramme_classes.png` : Le diagramme UML.
-  - `diagramme_gantt.png` : Le planning du projet.
-  - `presentation.pptx` : Le support de soutenance.
-- **`Doxyfile`** : Configuration permettant de générer la documentation Doxygen (`doxygen`).
-- **`/bin`** : Répertoire de destination de l'exécutable.
-- **`Makefile`** : Règles de compilation.
-- **`README.md`** : Ce manuel d'utilisation.
+## Prérequis
 
----
+Il faut un compilateur C++17, GNU Make et SDL2 avec SDL2_image, SDL2_ttf et SDL2_mixer. La commande `sdl2-config` doit être disponible dans le `PATH`.
 
-## 🚀 Manuel d'utilisation
+### macOS — Homebrew
 
-### 1. Dépendances et Prérequis
-Les bibliothèques SDL2 doivent être installées.
-
-**Sous Fedora (Système de développement) :**
+```sh
+brew install make sdl2 sdl2_image sdl2_ttf sdl2_mixer
+export PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
 ```
-sudo dnf install SDL2-devel SDL2_image-devel SDL2_ttf-devel SDL2_mixer-devel
 
-```
-**Sous Ubuntu/Debian :**
-```
-sudo apt-get install libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev
-```
-**Sous macOS (via Homebrew) :**
-```bash
-brew install sdl2 sdl2_image sdl2_ttf sdl2_mixer
-```
-### Commandes de Compilation et d'Exécution
-Placez-vous à la racine du projet dans un terminal :
+### Ubuntu / Debian
 
-* Pour compiler le projet :
+```sh
+sudo apt update
+sudo apt install build-essential make libsdl2-dev libsdl2-image-dev \
+  libsdl2-ttf-dev libsdl2-mixer-dev
 ```
+
+### Fedora
+
+```sh
+sudo dnf install gcc-c++ make SDL2-devel SDL2_image-devel \
+  SDL2_ttf-devel SDL2_mixer-devel
+```
+
+## Compilation et tests
+
+Depuis la racine du dépôt :
+
+```sh
+make clean
 make
-```
-* Pour compiler et exécuter les tests :
-```
 make test
 ```
-* Pour lancer le jeu (Mode graphique SDL2) :
-```
-./bin/bomberparty
-```
-* Pour nettoyer les fichiers objets (.o) et l'exécutable :
-```
-make clean
+
+Pour exécuter les tests avec AddressSanitizer et UndefinedBehaviorSanitizer :
+
+```sh
+make sanitize
 ```
 
----
+Les exécutables sont générés dans `bin/` :
 
-## 🎮 Règles du Jeu et Contrôles
-Le but est de survivre en posant des bombes pour détruire les obstacles et éliminer les adversaires.
+```sh
+./bin/bomberparty       # Jeu graphique
+./bin/bomberparty_txt   # Jeu terminal
+```
 
-### Contrôles
-* **Joueur 1** : Déplacement `Z, Q, S, D` | Bombe `Espace`.
-* **Joueur 2** : Déplacement `Flèches` | Bombe `Entrée`.
-* **Souris** : Utilisée pour naviguer dans les menus.
-* **Pause** : Touche `Échap` ou `P`.
-* **Quitter** : Touche `X` ou fermeture de la fenêtre.
-* **Paramètres** : Le menu principal permet de régler séparément musique et effets sonores, leur volume, et les touches de chaque joueur. La configuration est enregistrée dans `data/sauvegardes/config.txt`.
-* **Cartes et formats** : Après le choix du thème, sélectionnez un niveau (`niveau1.txt` à `niveau3.txt`) et un format (`1 manche`, `Bo3` ou `Bo5`). Une égalité relance la manche sans modifier le score. Le mode terminal utilise le niveau 1 et une manche par défaut.
-* **Nombre d'IA** : En modes classique et avancé, choisissez `1 IA` (duel), `2 IA` (3 combattants) ou `3 IA` (4 combattants). Toutes les IA utilisent la difficulté sélectionnée; le dernier survivant gagne la manche et une élimination simultanée la fait rejouer.
+Lancez les exécutables depuis la racine du dépôt : les cartes, sauvegardes et ressources sont chargées via des chemins relatifs à celle-ci.
 
----
+## Contrôles par défaut
 
-## ✨ Liste des Fonctionnalités Implémentées
-
-* **Architecture MVC** : Séparation stricte entre la logique (`MoteurJeu`), les données (`Entite`) et l'affichage (`JeuGraphique`).
-* **Moteur Physique** : Gestion des collisions rectangulaires (Hitboxes) et des déplacements fluides entre les obstacles.
-* **Système d'IA (A*)** : Intelligence Artificielle capable de traquer un adversaire via le chemin le plus court et d'esquiver les explosions de bombes.
-* **Menus Interactifs** : Navigation complète à la souris entre le menu principal, la boutique et l'écran de fin.
-* **Boutique & Persistance** : Achat de cosmétiques avec des crédits gagnés en jeu. Sauvegarde et chargement automatique du profil via des fichiers textes.
-* **Gestion Audio (SDL_mixer)** : Musiques d'ambiance et bruitages réactifs aux actions du joueur (explosions, clics, achats).
-* **Animations** : Utilisation de Sprite Sheets pour animer la marche des personnages et la pulsation des bombes.
+- **Joueur 1** : touches physiques `W/A/S/D` (affichées `Z/Q/S/D` sur un clavier AZERTY), `Espace` pour poser une bombe.
+- **Joueur 2** : flèches directionnelles, `Entrée` pour poser une bombe.
+- **Pause** : `Échap` ou `P`.
+- **Quitter** : `X` ou fermeture de la fenêtre.
+- **Terminal** : `Z/Q/S/D`, `Espace` pour poser une bombe, `X` pour quitter.
+- **Menus** : souris. Les touches peuvent être remappées dans Paramètres.

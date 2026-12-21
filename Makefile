@@ -1,13 +1,17 @@
 # Compilateur et options
-CXX = g++
-
-UNAME_S := $(shell uname -s)
-ifeq ($(UNAME_S),Darwin)
-    EXTRA_INC = -I/opt/homebrew/include
+ifeq ($(origin CXX),default)
+    CXX = c++
 endif
 
-CXXFLAGS = -Wall -Wextra -std=c++17 -g $(shell sdl2-config --cflags) $(EXTRA_INC)
-LDFLAGS = $(shell sdl2-config --libs) -lSDL2_image -lSDL2_ttf -lSDL2_mixer
+SDL2_CONFIG ?= sdl2-config
+SDL2_PREFIX := $(shell $(SDL2_CONFIG) --prefix)
+SDL2_CFLAGS := $(shell $(SDL2_CONFIG) --cflags)
+SDL2_LIBS := $(shell $(SDL2_CONFIG) --libs)
+SDL2_INCLUDE_FLAGS := $(if $(SDL2_PREFIX),-I$(SDL2_PREFIX)/include)
+
+CXXFLAGS = -Wall -Wextra -std=c++17 -g $(SDL2_CFLAGS) $(SDL2_INCLUDE_FLAGS)
+LDFLAGS = $(SDL2_LIBS) -lSDL2_image -lSDL2_ttf -lSDL2_mixer
+SANITIZE_FLAGS ?= -fsanitize=address,undefined -fno-omit-frame-pointer
 
 # Dossiers
 SRC_DIR = src
@@ -37,6 +41,11 @@ all: $(BIN_DIR)/bomberparty $(BIN_DIR)/bomberparty_txt
 test: $(BIN_DIR)/bomberparty_test
 	./$(BIN_DIR)/bomberparty_test
 
+sanitize:
+	ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+	$(MAKE) OBJ_DIR=$(OBJ_DIR)/sanitize BIN_DIR=$(BIN_DIR)/sanitize \
+		CXXFLAGS="$(CXXFLAGS) $(SANITIZE_FLAGS)" test
+
 # Règle pour l'exécutable Graphique (SDL)
 $(BIN_DIR)/bomberparty: $(OBJS_COMMUN) $(OBJS_GRAPH)
 	@mkdir -p $(BIN_DIR)
@@ -61,9 +70,10 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
 clean:
 	rm -rf $(OBJ_DIR)
 	rm -f $(BIN_DIR)/bomberparty $(BIN_DIR)/bomberparty_txt $(BIN_DIR)/bomberparty_test
+	rm -f $(BIN_DIR)/sanitize/bomberparty_test
 
 # Nettoyage des exécutables racines si ils existent encore
 veryclean: clean
 	rm -f bomberparty bomberparty_txt
 
-.PHONY: all test clean veryclean
+.PHONY: all test sanitize clean veryclean
