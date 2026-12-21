@@ -52,6 +52,8 @@ private:
     int etatJeu;            ///< État global (0 = Menus, 1 = En jeu, 2 = Fin, -1 = Quitter).
 
     float timerFin;         ///< Temps d'affichage du résultat de manche.
+    float compteAReboursDebut;
+    float timerIndicateurGo;
     int resultatPartie;     ///< Résultat de manche (5 = égalité).
     int modeActuel;         ///< ID du mode de jeu en cours (ex: IA, 1v1, Local...).
     DifficulteIA difficulteIA;
@@ -115,6 +117,8 @@ public:
         return statistiquesAdversaireMatch;
     }
     bool estMatchTermine() const { return matchTermine; }
+    float getTempsCompteAReboursDebut() const { return compteAReboursDebut; }
+    bool afficheIndicateurGo() const { return timerIndicateurGo > 0.0f; }
 
     /**
      * @brief Récupère l'objet Menu en lecture seule.

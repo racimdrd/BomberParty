@@ -3,6 +3,9 @@
 #include <iostream>
 
 namespace {
+constexpr float DUREE_COMPTE_A_REBOURS_DEBUT = 3.0f;
+constexpr float DUREE_INDICATEUR_GO = 0.45f;
+
 const char* nomDifficulteIA(DifficulteIA difficulte) {
     switch (difficulte) {
         case DifficulteIA::FACILE: return "FACILE";
@@ -20,6 +23,8 @@ const char* nomDifficulteIA(DifficulteIA difficulte) {
 Jeu::Jeu() {
     etatJeu = 0; 
     timerFin = 0; 
+    compteAReboursDebut = 0.0f;
+    timerIndicateurGo = 0.0f;
     resultatPartie = 0; 
     modeActuel = 1;
     difficulteIA = DifficulteIA::NORMAL;
@@ -36,6 +41,8 @@ Jeu::Jeu() {
 Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
     etatJeu = 1; 
     timerFin = 0; 
+    compteAReboursDebut = 0.0f;
+    timerIndicateurGo = 0.0f;
     resultatPartie = 0; 
     modeActuel = mode;
     this->difficulteIA = difficulteIA;
@@ -47,7 +54,7 @@ Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
     actionToucheEnAttente = -1;
     sliderEnCours = -1;
     configuration.charger();
-    moteur.initialiserCarte(mode, difficulteIA, niveauActuel);
+    demarrerManche();
 }
 
 void Jeu::sauvegarderConfiguration() {
@@ -59,6 +66,8 @@ void Jeu::sauvegarderConfiguration() {
 
 void Jeu::demarrerManche() {
     timerFin = 0.0f;
+    compteAReboursDebut = DUREE_COMPTE_A_REBOURS_DEBUT;
+    timerIndicateurGo = 0.0f;
     resultatPartie = 0;
     etatJeu = 1;
     moteur.initialiserCarte(modeActuel, difficulteIA, niveauActuel);
@@ -329,7 +338,21 @@ void Jeu::update(const Evenement& ev) {
     else if (etatJeu == 1) { 
         if (ev.pause) { etatJeu = 4; menu.chargerBoutonsPause(); return; }
 
-        moteur.update(ev);
+        Evenement evenementManche = ev;
+        float deltaTempsJeu = std::max(0.0f, ev.deltaTime);
+        if (compteAReboursDebut > 0.0f) {
+            const float tempsCompte = std::min(deltaTempsJeu, compteAReboursDebut);
+            compteAReboursDebut -= tempsCompte;
+            deltaTempsJeu -= tempsCompte;
+            if (compteAReboursDebut > 0.0f) return;
+            timerIndicateurGo = std::max(
+                0.0f, DUREE_INDICATEUR_GO - deltaTempsJeu);
+        } else if (timerIndicateurGo > 0.0f) {
+            timerIndicateurGo = std::max(0.0f, timerIndicateurGo - deltaTempsJeu);
+        }
+
+        evenementManche.deltaTime = deltaTempsJeu;
+        moteur.update(evenementManche);
         int etatPartie = moteur.getEtatPartie();
         
         if (etatPartie != 0) {

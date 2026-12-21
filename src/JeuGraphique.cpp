@@ -16,6 +16,7 @@ using namespace std;
 
 namespace {
 constexpr Uint32 DUREE_TREMBLEMENT_MS = 140;
+constexpr float DUREE_VIE_PARTICULE_CAISSE = 0.35f;
 
 string nomFormatMatch(int manchesPourGagner) {
     if (manchesPourGagner == 2) return "BO3";
@@ -59,6 +60,7 @@ JeuGraphique::JeuGraphique() {
     if (TTF_Init() == 0) {
         ttfInitialise = true;
         police = TTF_OpenFont("data/police.ttf", 30);
+        policeCompteARebours = TTF_OpenFont("data/police.ttf", 96);
     } else {
         cout << "Erreur SDL_ttf : " << TTF_GetError() << endl;
     }
@@ -140,6 +142,7 @@ JeuGraphique::~JeuGraphique() {
 
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
+    if (policeCompteARebours) TTF_CloseFont(policeCompteARebours);
     if (police) TTF_CloseFont(police);
     if (ttfInitialise) TTF_Quit();
     if (imageInitialise) IMG_Quit();
@@ -155,6 +158,26 @@ void JeuGraphique::dessinerTexte(const char* txt, int x, int y, SDL_Color c) {
     SDL_Rect r = { x, y, s->w, s->h };
     SDL_RenderCopy(renderer, t, NULL, &r);
     SDL_DestroyTexture(t); SDL_FreeSurface(s);
+}
+
+void JeuGraphique::dessinerTexteCompteCentre(
+    const char* txt, int centreX, int centreY, SDL_Color couleur) {
+    if (!policeCompteARebours) return;
+    SDL_Surface* surface = TTF_RenderText_Blended(
+        policeCompteARebours, txt, couleur);
+    if (!surface) return;
+    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
+    if (texture) {
+        SDL_Rect destination = {
+            centreX - surface->w / 2,
+            centreY - surface->h / 2,
+            surface->w,
+            surface->h
+        };
+        SDL_RenderCopy(renderer, texture, nullptr, &destination);
+        SDL_DestroyTexture(texture);
+    }
+    SDL_FreeSurface(surface);
 }
 
 void JeuGraphique::dessinerSprite(SDL_Texture* tex, int x, int y, int w, int h, Uint8 r, Uint8 g, Uint8 b) {
@@ -517,9 +540,10 @@ void JeuGraphique::dessinerUnBonus(Bonus* b, int px, int py) {
 void JeuGraphique::dessinerUneBombe(Bombe* b, const Jeu& jeu, int px, int py) {
     int idProprio = b->getIdProprietaire();
     if (idProprio < 1 || idProprio > 2) idProprio = 1;
+    const float tempsRestant = b->getTimer();
     
     // Déclenchement de l'effet visuel d'explosion
-    if (b->getTimer() < 0.5f) {
+    if (tempsRestant < 0.5f) {
         
         // Verrou d'exécution unique pour l'effet sonore
         if (!b->getSonJoue() && jeu.getEtatJeu() == 1) {
@@ -538,14 +562,13 @@ void JeuGraphique::dessinerUneBombe(Bombe* b, const Jeu& jeu, int px, int py) {
         dessinerExplosion(b, jeu.getMoteur(), textures["explosion_" + to_string(idExplo)]); 
     }
     else {
- 
         int idBombe = jeu.getProfil().getBombeEquipe(idProprio);
-        float tempsInitial = 3.0f; 
-        float ratio = 1.0f - (b->getTimer() / tempsInitial); 
-        int frameIndex = (int)(ratio * 15.0f);
-        if (frameIndex < 0) frameIndex = 0;
-        if (frameIndex > 15) frameIndex = 15;
-        dessinerSpriteAnime(textures["bombe_" + to_string(idBombe)], px, py, 55, 55, 4, 4, frameIndex % 4, frameIndex / 4);
+        float tempsInitial = 3.0f;
+        float ratio = 1.0f - (tempsRestant / tempsInitial);
+        int frameIndex = std::clamp(static_cast<int>(ratio * 15.0f), 0, 15);
+        dessinerSpriteAnime(
+            textures["bombe_" + to_string(idBombe)], px, py, 55, 55, 4, 4,
+            frameIndex % 4, frameIndex / 4);
     }
 }
 void JeuGraphique::dessinerUnJoueur(JoueurHumain* jh, const Jeu& jeu, int& idHUD, int px, int py) {
@@ -678,6 +701,100 @@ void JeuGraphique::dessinerLeJeu(const Jeu& jeu) {
     SDL_Color couleurChrono = moteur.estMortSubiteActive()
         ? SDL_Color{255, 60, 60, 255} : SDL_Color{255, 255, 255, 255};
     dessinerTexte(texteChrono.c_str(), 780, 62, couleurChrono);
+    dessinerParticulesCaisses();
+}
+
+void JeuGraphique::actualiserParticulesCaisses(const Jeu& jeu, int etatJeu) {
+    const Uint32 maintenant = SDL_GetTicks();
+    if (etatJeu != 1) {
+        particulesCaisses.clear();
+        caissesConnues.clear();
+        caissesConnuesInitialisees = false;
+        derniereMiseAJourParticules = maintenant;
+        return;
+    }
+
+    const float deltaTemps = derniereMiseAJourParticules == 0
+        ? 0.0f
+        : (maintenant - derniereMiseAJourParticules) / 1000.0f;
+    derniereMiseAJourParticules = maintenant;
+
+    std::set<std::pair<int, int>> caissesActuelles;
+    const TableauDynamique& entites = jeu.getMoteur().getToutesLesEntites();
+    for (int i = 0; i < entites.getTaille(); ++i) {
+        Entite* entite = entites.getElement(i);
+        Obstacle* obstacle = dynamic_cast<Obstacle*>(entite);
+        if (!obstacle || obstacle->estDetruit() || !obstacle->estDestructible()) {
+            continue;
+        }
+        caissesActuelles.emplace(
+            static_cast<int>(std::lround(obstacle->getX())),
+            static_cast<int>(std::lround(obstacle->getY())));
+    }
+
+    if (!caissesConnuesInitialisees) {
+        caissesConnues = caissesActuelles;
+        caissesConnuesInitialisees = true;
+    } else {
+        static const Uint8 couleurs[][3] = {
+            {190, 92, 38}, {224, 124, 48}, {246, 165, 64}
+        };
+        for (const auto& position : caissesConnues) {
+            if (caissesActuelles.count(position) != 0) continue;
+            const float centreX = position.first * 5.0f + 250.0f;
+            const float centreY = position.second * 5.0f + 125.0f;
+            constexpr int NOMBRE_PARTICULES = 12;
+            for (int i = 0; i < NOMBRE_PARTICULES; ++i) {
+                const float angle =
+                    i * (2.0f * 3.14159265358979323846f / NOMBRE_PARTICULES);
+                const float vitesse = 70.0f + (i % 4) * 22.0f;
+                const Uint8* couleur = couleurs[i % 3];
+                particulesCaisses.push_back({
+                    centreX,
+                    centreY,
+                    std::cos(angle) * vitesse,
+                    std::sin(angle) * vitesse - 35.0f,
+                    0.0f,
+                    couleur[0],
+                    couleur[1],
+                    couleur[2]
+                });
+            }
+        }
+        caissesConnues = std::move(caissesActuelles);
+    }
+
+    for (ParticuleCaisse& particule : particulesCaisses) {
+        particule.age += deltaTemps;
+        particule.x += particule.vitesseX * deltaTemps;
+        particule.y += particule.vitesseY * deltaTemps;
+        particule.vitesseY += 240.0f * deltaTemps;
+    }
+    particulesCaisses.erase(
+        std::remove_if(particulesCaisses.begin(), particulesCaisses.end(),
+            [](const ParticuleCaisse& particule) {
+                return particule.age >= DUREE_VIE_PARTICULE_CAISSE;
+            }),
+        particulesCaisses.end());
+}
+
+void JeuGraphique::dessinerParticulesCaisses() {
+    if (particulesCaisses.empty()) return;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    for (const ParticuleCaisse& particule : particulesCaisses) {
+        const float progression = std::clamp(
+            particule.age / DUREE_VIE_PARTICULE_CAISSE, 0.0f, 1.0f);
+        SDL_SetRenderDrawColor(
+            renderer, particule.rouge, particule.vert, particule.bleu,
+            static_cast<Uint8>(255.0f * (1.0f - progression)));
+        SDL_Rect carre = {
+            static_cast<int>(std::lround(particule.x + decalageCameraX)),
+            static_cast<int>(std::lround(particule.y + decalageCameraY)),
+            5, 5
+        };
+        SDL_RenderFillRect(renderer, &carre);
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 }
 
 
@@ -694,6 +811,7 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
     // 2. Routines de mise à jour du moteur audio
     int etatJeu = jeu.getEtatJeu();
     actualiserTremblement(etatJeu);
+    actualiserParticulesCaisses(jeu, etatJeu);
     if (audioInitialise) {
         if (etatJeu == 1 && etatAudioActuel != 1) {
             if (etatAudioActuel == 4) Mix_ResumeMusic();
@@ -727,6 +845,27 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
     } 
     else {
         dessinerLeJeu(jeu);
+
+        if (etatJeu == 1
+            && (jeu.getTempsCompteAReboursDebut() > 0.0f
+                || jeu.afficheIndicateurGo())) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 105);
+            SDL_Rect voile = {225, 100, 1250, 600};
+            SDL_RenderFillRect(renderer, &voile);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+            if (jeu.getTempsCompteAReboursDebut() > 0.0f) {
+                const int seconde = static_cast<int>(
+                    std::ceil(jeu.getTempsCompteAReboursDebut()));
+                const string texte = to_string(seconde);
+                dessinerTexteCompteCentre(
+                    texte.c_str(), 850, 400, {255, 215, 0, 255});
+            } else {
+                dessinerTexteCompteCentre(
+                    "GO !", 850, 400, {255, 255, 255, 255});
+            }
+        }
         
         if (etatJeu >= 2) {
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);

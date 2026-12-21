@@ -11,7 +11,10 @@
 #include <SDL2/SDL_ttf.h>
 #include <SDL2/SDL_mixer.h>
 #include <map>
+#include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "Jeu.h"
 #include "Configuration.h"
@@ -38,6 +41,7 @@ private:
     SDL_Window* window = nullptr;         ///< Fenêtre principale du système d'exploitation.
     SDL_Renderer* renderer = nullptr;     ///< Moteur de rendu matériel (carte graphique).
     TTF_Font* police = nullptr;           ///< Police de caractères principale pour le texte.
+    TTF_Font* policeCompteARebours = nullptr;
     
     Mix_Music* musiqueMenu = nullptr;     ///< Piste audio de fond pour les menus.
     Mix_Music* musiqueJeu = nullptr;      ///< Piste audio de fond pour la partie en cours.
@@ -53,6 +57,20 @@ private:
     int intensiteTremblement = 0;
     int decalageCameraX = 0;
     int decalageCameraY = 0;
+    struct ParticuleCaisse {
+        float x;
+        float y;
+        float vitesseX;
+        float vitesseY;
+        float age;
+        Uint8 rouge;
+        Uint8 vert;
+        Uint8 bleu;
+    };
+    std::vector<ParticuleCaisse> particulesCaisses;
+    std::set<std::pair<int, int>> caissesConnues;
+    Uint32 derniereMiseAJourParticules = 0;
+    bool caissesConnuesInitialisees = false;
     bool sdlInitialise = false;
     bool imageInitialise = false;
     bool ttfInitialise = false;
@@ -70,6 +88,8 @@ private:
 
     // Outils de dessin de base
     void dessinerTexte(const char* txt, int x, int y, SDL_Color c);
+    void dessinerTexteCompteCentre(const char* txt, int centreX, int centreY,
+                                   SDL_Color couleur);
     void dessinerSprite(SDL_Texture* tex, int x, int y, int w, int h, Uint8 r, Uint8 g, Uint8 b);
 
     // --- NOUVEAUX : OUTILS D'ANIMATION (Sprite Sheets) ---
@@ -86,6 +106,8 @@ private:
                                        int lignes, int frameX, int frameY);
     void declencherTremblement(int intensite);
     void actualiserTremblement(int etatJeu);
+    void actualiserParticulesCaisses(const Jeu& jeu, int etatJeu);
+    void dessinerParticulesCaisses();
 
     // Les sous-fonctions d'affichage passif
     void dessinerLeMenu(const Jeu& jeu);

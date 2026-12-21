@@ -1,5 +1,6 @@
 #include <iostream>
 #include <algorithm>
+#include <cmath>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -63,6 +64,18 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
     }
     for (size_t i = 0; i < chrono.size() && i < 40; i++) {
         win.print(static_cast<int>(i), 12, chrono[i]);
+    }
+
+    if (jeu.getTempsCompteAReboursDebut() > 0.0f) {
+        const std::string compte = "DEBUT MANCHE "
+            + std::to_string(static_cast<int>(
+                std::ceil(jeu.getTempsCompteAReboursDebut())));
+        for (size_t i = 0; i < compte.size() && i < 40; ++i) {
+            win.print(static_cast<int>(i), 13, compte[i]);
+        }
+    } else if (jeu.afficheIndicateurGo()) {
+        const char* go = "GO !";
+        for (int i = 0; go[i] && i < 40; ++i) win.print(i, 13, go[i]);
     }
 
     std::string format = jeu.getManchesPourGagner() == 2 ? "BO3"

@@ -840,6 +840,10 @@ void testStatistiquesParticipantEtMatch() {
     assert(moteur.getStatistiquesJ1().tempsSurvie == 0.0f);
 
     Jeu jeu(2);
+    ev.reinitialiser();
+    ev.deltaTime = 3.0f;
+    jeu.update(ev);
+
     JoueurHumain* joueur2 = nullptr;
     const TableauDynamique& entites = jeu.getMoteur().getToutesLesEntites();
     for (int i = 0; i < entites.getTaille(); ++i) {
@@ -878,6 +882,65 @@ void testStatistiquesParticipantEtMatch() {
     cout << "-> Compteurs, cumul du match et reset vérifiés !" << endl;
 }
 
+void testCompteAReboursDebutManche() {
+    cout << "Test du compte a rebours de debut de manche..." << endl;
+    Jeu jeu(2);
+    MoteurJeu& moteur = jeu.getMoteur();
+    JoueurHumain* joueur = moteur.getJoueurPrincipal();
+    assert(joueur);
+    const float positionInitiale = joueur->getX();
+
+    Evenement ev;
+    ev.deltaTime = 1.0f;
+    ev.j1_Droite = true;
+    ev.j1_Bombe = true;
+    jeu.update(ev);
+    assert(std::fabs(joueur->getX() - positionInitiale) < 0.01f);
+    assert(std::fabs(moteur.getChronoManche() - MoteurJeu::DUREE_MANCHE)
+           < 0.01f);
+    assert(jeu.getTempsCompteAReboursDebut() > 1.99f);
+    int bombesPendantCompte = 0;
+    const TableauDynamique& entitesPendantCompte = moteur.getToutesLesEntites();
+    for (int i = 0; i < entitesPendantCompte.getTaille(); ++i) {
+        if (dynamic_cast<Bombe*>(entitesPendantCompte.getElement(i))) {
+            ++bombesPendantCompte;
+        }
+    }
+    assert(bombesPendantCompte == 0);
+
+    ev.deltaTime = 1.0f;
+    jeu.update(ev);
+    assert(std::fabs(joueur->getX() - positionInitiale) < 0.01f);
+    assert(std::fabs(moteur.getChronoManche() - MoteurJeu::DUREE_MANCHE)
+           < 0.01f);
+    assert(jeu.getTempsCompteAReboursDebut() > 0.99f);
+
+    ev.reinitialiser();
+    ev.deltaTime = 1.0f;
+    ev.j1_Bombe = true;
+    jeu.update(ev);
+    assert(jeu.getTempsCompteAReboursDebut() == 0.0f);
+    assert(jeu.afficheIndicateurGo());
+    assert(std::fabs(moteur.getChronoManche() - MoteurJeu::DUREE_MANCHE)
+           < 0.01f);
+    int bombesApresCompte = 0;
+    const TableauDynamique& entitesApresCompte = moteur.getToutesLesEntites();
+    for (int i = 0; i < entitesApresCompte.getTaille(); ++i) {
+        if (Bombe* bombe = dynamic_cast<Bombe*>(entitesApresCompte.getElement(i))) {
+            if (bombe->getIdProprietaire() == 1) ++bombesApresCompte;
+        }
+    }
+    assert(bombesApresCompte == 1);
+
+    ev.reinitialiser();
+    ev.deltaTime = 0.25f;
+    jeu.update(ev);
+    assert(jeu.afficheIndicateurGo());
+    assert(std::fabs(moteur.getChronoManche()
+                     - (MoteurJeu::DUREE_MANCHE - 0.25f)) < 0.01f);
+    cout << "-> Mouvement, bombe et chrono bloques jusqu'a la fin du compte !" << endl;
+}
+
 void testTransitionApresMortEtFinDeManche() {
     cout << "Test des transitions apres mort, egalite et fin de manche..." << endl;
     Jeu egalite(2);
@@ -901,6 +964,9 @@ void testTransitionApresMortEtFinDeManche() {
     assert(egalite.getMoteur().estMortSubiteActive());
     assert(egalite.getMoteur().getNombreBlocsMortSubite() == 1);
 
+    ev.reinitialiser();
+    ev.deltaTime = 3.0f;
+    egalite.update(ev);
     joueur1->detruire();
     joueur2->detruire();
     ev.deltaTime = 0.1f;
@@ -913,6 +979,7 @@ void testTransitionApresMortEtFinDeManche() {
     ev.deltaTime = 3.0f;
     egalite.update(ev);
     assert(egalite.getEtatJeu() == 1);
+    assert(std::fabs(egalite.getTempsCompteAReboursDebut() - 3.0f) < 0.01f);
     assert(egalite.getMoteur().getNiveauActuel() == 1);
     assert(egalite.getScoreMatch().manchesJouees == 1);
     assert(std::fabs(egalite.getMoteur().getChronoManche()
@@ -931,6 +998,9 @@ void testTransitionApresMortEtFinDeManche() {
         }
     }
     assert(perdant);
+    ev.reinitialiser();
+    ev.deltaTime = 3.0f;
+    finDeMatch.update(ev);
     perdant->detruire();
     ev.deltaTime = 0.1f;
     finDeMatch.update(ev);
@@ -970,6 +1040,7 @@ int main() {
     testMortSubiteEtReinitialisation();
     testChronoAffichePendantMortSubite();
     testStatistiquesParticipantEtMatch();
+    testCompteAReboursDebutManche();
     testTransitionApresMortEtFinDeManche();
     testProfilJoueur();
     
