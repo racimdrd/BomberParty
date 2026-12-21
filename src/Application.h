@@ -21,6 +21,7 @@ class Application {
 private:
     Jeu jeu;                 ///< L'instance du Modèle contenant les règles et la logique.
     JeuGraphique affichage;  ///< L'instance de la Vue gérant le rendu visuel et sonore.
+    bool sourisGaucheMaintenue;
 
     /**
      * @brief Lit les événements (clavier/souris) via SDL et remplit la structure Evenement.

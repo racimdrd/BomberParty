@@ -77,6 +77,7 @@ Le but est de survivre en posant des bombes pour détruire les obstacles et éli
 * **Souris** : Utilisée pour naviguer dans les menus.
 * **Pause** : Touche `Échap` ou `P`.
 * **Quitter** : Touche `X` ou fermeture de la fenêtre.
+* **Paramètres** : Le menu principal permet de régler séparément musique et effets sonores, leur volume, et les touches de chaque joueur. La configuration est enregistrée dans `data/sauvegardes/config.txt`.
 
 ---
 

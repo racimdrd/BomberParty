@@ -11,6 +11,7 @@
 #include "Evenement.h"
 
 class ProfilJoueur;
+class Configuration;
 
 /**
  * @struct Bouton
@@ -33,6 +34,14 @@ struct Bouton {
  * Casier, Options, Fin de partie) en créant et détruisant des boutons dynamiquement.
  */
 class Menu {
+public:
+    static constexpr int SLIDER_MUSIQUE = 0;
+    static constexpr int SLIDER_EFFETS = 1;
+    static constexpr int SLIDER_MUSIQUE_X = 470;
+    static constexpr int SLIDER_EFFETS_X = 1150;
+    static constexpr int SLIDER_Y = 235;
+    static constexpr int SLIDER_LARGEUR = 300;
+
 private:
     std::vector<Bouton> boutons;    ///< Liste des boutons actuellement affichés à l'écran.
     int etatMenu;                   ///< Identifiant de la page en cours (ex: 0=Accueil, 3=Boutique).
@@ -42,6 +51,7 @@ private:
     int pageBombes;                 ///< Pagination spécifique pour la catégorie Bombes.
 
     std::string titreActuel;        ///< Texte affiché en gros en haut de l'écran.
+    std::string messageParametres;
 
 public:
     /**
@@ -63,6 +73,7 @@ public:
     int getOngletBoutique() const { return ongletBoutique; } 
     int getPageBombes() const { return pageBombes; } 
     std::string getTitreActuel() const { return titreActuel; }
+    std::string getMessageParametres() const { return messageParametres; }
 
     // --- SETTERS ---
     void setEtatMenu(int e) { etatMenu = e; } 
@@ -72,6 +83,11 @@ public:
 
     // --- CHARGEMENT DES PAGES (SANS DONNÉES JOUEUR) ---
     void chargerBoutonsPrincipal();
+    void chargerBoutonsParametres(const Configuration& configuration,
+                                  int actionToucheEnAttente = -1,
+                                  const std::string& message = "");
+    int sliderVolumeSousSouris(int x, int y) const;
+    int volumeDepuisSouris(int slider, int x) const;
     void chargerBoutonsClassique();
     void chargerBoutonsAvance();
     void chargerBoutonsChoixDifficulteIA();

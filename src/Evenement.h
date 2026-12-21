@@ -6,6 +6,8 @@
 #ifndef EVENEMENT_H
 #define EVENEMENT_H
 
+#include <SDL2/SDL.h>
+
 /**
  * @struct Evenement
  * @brief Structure de données contenant l'état instantané des contrôles du jeu.
@@ -20,6 +22,9 @@ struct Evenement {
     int sourisX;            ///< Position X actuelle du curseur de la souris.
     int sourisY;            ///< Position Y actuelle du curseur de la souris.
     bool clicSouris;        ///< true si un clic gauche a été effectué.
+    bool sourisGaucheMaintenue; ///< true tant que le bouton gauche est maintenu.
+    bool nouvelleTouche;    ///< true si une touche a été pressée sans répétition.
+    SDL_Scancode touchePressee; ///< Touche pressée, utilisée notamment pour le remappage.
 
     // Joueur 1
     bool j1_Haut;           ///< true si la touche Haut du Joueur 1 (ex: Z) est maintenue.

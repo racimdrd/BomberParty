@@ -3,9 +3,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <chrono>
+#include <cstdio>
+#include <fstream>
 #include <thread>
 #include "Bombe.h"
 #include "Bonus.h"
+#include "Configuration.h"
 #include "Evenement.h"
 #include "IA.h"
 #include "Jeu.h"
@@ -421,6 +424,95 @@ void testProfilJoueur() {
     cout << "-> ProfilJoueur OK !" << endl;
 }
 
+void testSauvegardeChargementConfiguration() {
+    cout << "Test de sauvegarde et chargement de la configuration..." << endl;
+    const string chemin = "data/sauvegardes/config_test.txt";
+    std::remove(chemin.c_str());
+
+    Configuration configuration;
+    assert(!configuration.charger(chemin));
+    assert(configuration.musiqueActive && configuration.effetsActifs);
+    assert(configuration.volumeMusique == 80 && configuration.volumeEffets == 80);
+    assert(configuration.getTouche(ActionTouche::J1_HAUT) == SDL_SCANCODE_W);
+    assert(configuration.getTouche(ActionTouche::PAUSE) == SDL_SCANCODE_P);
+
+    configuration.musiqueActive = false;
+    configuration.effetsActifs = false;
+    configuration.volumeMusique = 30;
+    configuration.volumeEffets = 60;
+    assert(configuration.definirTouche(ActionTouche::J1_HAUT, SDL_SCANCODE_I));
+    assert(configuration.sauvegarder(chemin));
+
+    Configuration rechargee;
+    assert(rechargee.charger(chemin));
+    assert(!rechargee.musiqueActive && !rechargee.effetsActifs);
+    assert(rechargee.volumeMusique == 30 && rechargee.volumeEffets == 60);
+    assert(rechargee.getTouche(ActionTouche::J1_HAUT) == SDL_SCANCODE_I);
+    std::remove(chemin.c_str());
+    cout << "-> Sauvegarde et chargement de la configuration OK !" << endl;
+}
+
+void testConfigurationCorrompueEtConflitTouches() {
+    cout << "Test du fallback et des conflits de touches..." << endl;
+    const string chemin = "data/sauvegardes/config_test.txt";
+    {
+        std::ofstream fichier(chemin);
+        fichier << "version 1\nmusiqueActive 2\n";
+    }
+
+    Configuration configuration;
+    assert(!configuration.charger(chemin));
+    assert(configuration.musiqueActive && configuration.effetsActifs);
+    assert(configuration.volumeMusique == 80 && configuration.volumeEffets == 80);
+    assert(configuration.getTouche(ActionTouche::J1_HAUT) == SDL_SCANCODE_W);
+
+    SDL_Scancode toucheInitiale = configuration.getTouche(ActionTouche::J1_GAUCHE);
+    assert(!configuration.definirTouche(ActionTouche::J1_GAUCHE, SDL_SCANCODE_W));
+    assert(configuration.getTouche(ActionTouche::J1_GAUCHE) == toucheInitiale);
+    assert(configuration.definirTouche(ActionTouche::J1_GAUCHE, SDL_SCANCODE_Q));
+    std::remove(chemin.c_str());
+    cout << "-> Valeurs par défaut et détection de conflit OK !" << endl;
+}
+
+void testErgonomieMenuParametres() {
+    cout << "Test des commandes du menu Paramètres..." << endl;
+    Menu menu;
+    menu.setEtatMenu(0);
+    menu.chargerBoutonsPrincipal();
+    bool engrenagePresent = false;
+    bool boutonParametresCentral = false;
+    for (const Bouton& bouton : menu.getBoutons()) {
+        engrenagePresent = engrenagePresent
+            || (bouton.id == 5 && bouton.x > 1500 && bouton.y < 100);
+        boutonParametresCentral = boutonParametresCentral
+            || bouton.texte == "PARAMETRES";
+    }
+    assert(engrenagePresent && !boutonParametresCentral);
+
+    Configuration configuration;
+    menu.chargerBoutonsParametres(configuration);
+    assert(menu.sliderVolumeSousSouris(
+        Menu::SLIDER_MUSIQUE_X, Menu::SLIDER_Y) == Menu::SLIDER_MUSIQUE);
+    assert(menu.sliderVolumeSousSouris(
+        Menu::SLIDER_EFFETS_X, Menu::SLIDER_Y) == Menu::SLIDER_EFFETS);
+    assert(menu.volumeDepuisSouris(
+        Menu::SLIDER_MUSIQUE, Menu::SLIDER_MUSIQUE_X) == 0);
+    assert(menu.volumeDepuisSouris(
+        Menu::SLIDER_MUSIQUE,
+        Menu::SLIDER_MUSIQUE_X + Menu::SLIDER_LARGEUR) == 100);
+
+    const Bouton* reinitialiser = nullptr;
+    const Bouton* retour = nullptr;
+    for (const Bouton& bouton : menu.getBoutons()) {
+        if (bouton.id == 531) reinitialiser = &bouton;
+        if (bouton.id == 532) retour = &bouton;
+    }
+    assert(reinitialiser && retour);
+    assert(reinitialiser->x + reinitialiser->w < retour->x);
+    assert(reinitialiser->texte == "REINITIALISER");
+    cout << "-> Engrenage, sliders et boutons espacés OK !" << endl;
+}
+
 int main() {
     cout << "========================================" << endl;
     cout << "   LANCEMENT DES TESTS DE REGRESSION    " << endl;
@@ -437,6 +529,9 @@ int main() {
     testIATraverseMalusPourFuirUneBombe();
     testIADifficileRefuseBombeSuicidaire();
     testIADifficileSurvitASaBombe();
+    testSauvegardeChargementConfiguration();
+    testConfigurationCorrompueEtConflitTouches();
+    testErgonomieMenuParametres();
     testProfilJoueur();
     
     cout << "========================================" << endl;

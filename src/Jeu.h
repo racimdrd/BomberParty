@@ -10,6 +10,8 @@
 #include "Evenement.h"
 #include "Menu.h" 
 #include "ProfilJoueur.h"
+#include "Configuration.h"
+#include <string>
 
 /**
  * @class Jeu
@@ -29,6 +31,12 @@ private:
     int modeActuel;         ///< ID du mode de jeu en cours (ex: IA, 1v1, Local...).
     DifficulteIA difficulteIA;
     ProfilJoueur profil;    ///< Données persistantes (Skins, inventaire, crédits).
+    Configuration configuration;
+    int actionToucheEnAttente;
+    int sliderEnCours;
+    std::string messageParametres;
+
+    void sauvegarderConfiguration();
 
 public:
     /**
@@ -87,6 +95,11 @@ public:
      * @return Référence constante vers le ProfilJoueur.
      */
     const ProfilJoueur& getProfil() const { return profil; }
+    Configuration& getConfiguration() { return configuration; }
+    const Configuration& getConfiguration() const { return configuration; }
+    bool attendTouche() const {
+        return menu.getEtatMenu() == 10 && actionToucheEnAttente >= 0;
+    }
 
     /**
      * @brief Récupère le Moteur de jeu pour modification (ex: ajouter une entité).

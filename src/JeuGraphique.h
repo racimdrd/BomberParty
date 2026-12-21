@@ -14,6 +14,7 @@
 #include <string>
 
 #include "Jeu.h"
+#include "Configuration.h"
 #include "Evenement.h"
 #include "Menu.h"
 
@@ -33,19 +34,23 @@ class IA;
  */
 class JeuGraphique {
 private:
-    SDL_Window* window;         ///< Fenêtre principale du système d'exploitation.
-    SDL_Renderer* renderer;     ///< Moteur de rendu matériel (carte graphique).
-    TTF_Font* police;           ///< Police de caractères principale pour le texte.
+    SDL_Window* window = nullptr;         ///< Fenêtre principale du système d'exploitation.
+    SDL_Renderer* renderer = nullptr;     ///< Moteur de rendu matériel (carte graphique).
+    TTF_Font* police = nullptr;           ///< Police de caractères principale pour le texte.
     
-    Mix_Music* musiqueMenu;     ///< Piste audio de fond pour les menus.
-    Mix_Music* musiqueJeu;      ///< Piste audio de fond pour la partie en cours.
-    Mix_Chunk* sonClic;         ///< Effet sonore pour les boutons du menu.
-    Mix_Chunk* sonVictoire;     ///< Effet sonore de fin de partie (Victoire).
-    Mix_Chunk* sonDefaite;      ///< Effet sonore de fin de partie (Game Over).
-    Mix_Chunk* sonAchat;        ///< Effet sonore lors d'un achat en boutique.
-    Mix_Chunk* sonExplosion;    ///< Effet sonore lors de l'explosion d'une bombe.
+    Mix_Music* musiqueMenu = nullptr;     ///< Piste audio de fond pour les menus.
+    Mix_Music* musiqueJeu = nullptr;      ///< Piste audio de fond pour la partie en cours.
+    Mix_Chunk* sonClic = nullptr;         ///< Effet sonore pour les boutons du menu.
+    Mix_Chunk* sonVictoire = nullptr;     ///< Effet sonore de fin de partie (Victoire).
+    Mix_Chunk* sonDefaite = nullptr;      ///< Effet sonore de fin de partie (Game Over).
+    Mix_Chunk* sonAchat = nullptr;        ///< Effet sonore lors d'un achat en boutique.
+    Mix_Chunk* sonExplosion = nullptr;    ///< Effet sonore lors de l'explosion d'une bombe.
 
-    int etatAudioActuel;        ///< Mémorise quel type de musique est en cours de lecture.
+    int etatAudioActuel = -1;        ///< Mémorise quel type de musique est en cours de lecture.
+    bool sdlInitialise = false;
+    bool imageInitialise = false;
+    bool ttfInitialise = false;
+    bool audioInitialise = false;
     std::map<std::string, SDL_Texture*> textures; ///< Dictionnaire associant un nom ("mur", "joueur") à son image chargée.
 
     /**
@@ -73,6 +78,8 @@ private:
 
     // Les sous-fonctions d'affichage passif
     void dessinerLeMenu(const Jeu& jeu);
+    void dessinerEngrenage(const Bouton& bouton);
+    void dessinerSliderVolume(int x, int volume, bool survole);
     void dessinerLeJeu(const Jeu& jeu);
     void dessinerExplosion(Bombe* b, const MoteurJeu& m, SDL_Texture* texExplo);
     
@@ -117,6 +124,8 @@ public:
      * @param nomTheme Nom du thème (ex: "desert", "medieval").
      */
     void chargerTheme(std::string nomTheme);
+    void appliquerConfiguration(const Configuration& configuration);
+    bool estInitialise() const { return renderer != nullptr; }
 
     /**
      * @brief Lance le son de clic (Bouton d'interface).

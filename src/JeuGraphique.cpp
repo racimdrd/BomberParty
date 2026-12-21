@@ -6,6 +6,9 @@
 #include "Bonus.h"
 #include <iostream>
 #include <string>
+#include <algorithm>
+#include <cmath>
+#include <cctype>
 
 using namespace std;
 
@@ -24,29 +27,49 @@ SDL_Texture* JeuGraphique::chargerImage(const char* c) {
 }
 
 JeuGraphique::JeuGraphique() {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) < 0) {
+        cout << "Erreur SDL : " << SDL_GetError() << endl;
+        return;
+    }
+    sdlInitialise = true;
+
     window = SDL_CreateWindow("Bomberparty", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1700, 800, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
+    if (!window) {
+        cout << "Erreur fenêtre SDL : " << SDL_GetError() << endl;
+        return;
+    }
     renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
+    if (!renderer) {
+        cout << "Erreur renderer SDL : " << SDL_GetError() << endl;
+        return;
+    }
     SDL_RenderSetLogicalSize(renderer, 1700, 800);
 
-    IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG); 
-    TTF_Init();
-    police = TTF_OpenFont("data/police.ttf", 30);
+    imageInitialise = IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG) != 0;
+    if (TTF_Init() == 0) {
+        ttfInitialise = true;
+        police = TTF_OpenFont("data/police.ttf", 30);
+    } else {
+        cout << "Erreur SDL_ttf : " << TTF_GetError() << endl;
+    }
 
     if (Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, 2, 2048) < 0) {
         cout << "Erreur SDL_mixer : " << Mix_GetError() << endl;
+    } else {
+        audioInitialise = true;
     }
 
-    musiqueMenu = Mix_LoadMUS("data/audio/menu.mp3");
-    musiqueJeu = Mix_LoadMUS("data/audio/combat.mp3");
-    sonVictoire = Mix_LoadWAV("data/audio/victoire.wav");
-    sonDefaite = Mix_LoadWAV("data/audio/defaite.wav");
-    sonClic = Mix_LoadWAV("data/audio/clic.wav");
-    sonAchat = Mix_LoadWAV("data/audio/achat.wav");
-    sonExplosion = Mix_LoadWAV("data/audio/BruitExplosionBombe.wav");
+    if (audioInitialise) {
+        musiqueMenu = Mix_LoadMUS("data/audio/menu.mp3");
+        musiqueJeu = Mix_LoadMUS("data/audio/combat.mp3");
+        sonVictoire = Mix_LoadWAV("data/audio/victoire.wav");
+        sonDefaite = Mix_LoadWAV("data/audio/defaite.wav");
+        sonClic = Mix_LoadWAV("data/audio/clic.wav");
+        sonAchat = Mix_LoadWAV("data/audio/achat.wav");
+        sonExplosion = Mix_LoadWAV("data/audio/BruitExplosionBombe.wav");
+    }
    
-
-    musiqueJeu = nullptr;
-    etatAudioActuel = -1; // Initialisation de la machine à états audio
+    etatAudioActuel = -1;
 
     // 1. Chargement des spritesheets d'entités
     for (int i = 0; i < 6; i++) textures["joueur_" + to_string(i)] = chargerImage(("data/SpriteSheet/joueur_" + to_string(i) + ".png").c_str());
@@ -103,13 +126,14 @@ JeuGraphique::~JeuGraphique() {
     if (sonAchat) Mix_FreeChunk(sonAchat);
     if (sonExplosion) Mix_FreeChunk(sonExplosion);
     
-    Mix_CloseAudio();
+    if (audioInitialise) Mix_CloseAudio();
 
-    SDL_DestroyRenderer(renderer); 
-    SDL_DestroyWindow(window);
+    if (renderer) SDL_DestroyRenderer(renderer);
+    if (window) SDL_DestroyWindow(window);
     if (police) TTF_CloseFont(police);
-    TTF_Quit(); 
-    IMG_Quit();
+    if (ttfInitialise) TTF_Quit();
+    if (imageInitialise) IMG_Quit();
+    if (sdlInitialise) SDL_Quit();
 }
 
 // ================= UTILITAIRES DE RENDU =================
@@ -161,6 +185,7 @@ void JeuGraphique::afficher() { SDL_RenderPresent(renderer); }
 void JeuGraphique::dessinerLeMenu(const Jeu& jeu) {
     const Menu& menu = jeu.getMenu();
     const ProfilJoueur& profil = jeu.getProfil();
+    const Configuration& configuration = jeu.getConfiguration();
 
     // ==========================================
     // 0. Rendu de l'arrière-plan du menu
@@ -191,6 +216,29 @@ void JeuGraphique::dessinerLeMenu(const Jeu& jeu) {
     else if (menu.getEtatMenu() == 8) {
         dessinerTexte("INVENTAIRE J1", 350, 150, {255, 215, 0, 255});
         dessinerTexte("INVENTAIRE J2", 1000, 150, {255, 215, 0, 255});
+    }
+    if (menu.getEtatMenu() == 10 && !menu.getMessageParametres().empty()) {
+        dessinerTexte(menu.getMessageParametres().c_str(), 500, 760, {255, 215, 0, 255});
+    }
+    if (menu.getEtatMenu() == 10) {
+        bool musiqueSurvolee = false;
+        bool effetsSurvoles = false;
+        for (const Bouton& bouton : menu.getBoutons()) {
+            if (bouton.id == 501) musiqueSurvolee = bouton.estSurvole;
+            if (bouton.id == 504) effetsSurvoles = bouton.estSurvole;
+        }
+        dessinerSliderVolume(Menu::SLIDER_MUSIQUE_X, configuration.volumeMusique,
+                             musiqueSurvolee);
+        dessinerSliderVolume(Menu::SLIDER_EFFETS_X, configuration.volumeEffets,
+                             effetsSurvoles);
+        std::string volumeMusique = std::to_string(configuration.volumeMusique) + "%";
+        std::string volumeEffets = std::to_string(configuration.volumeEffets) + "%";
+        dessinerTexte(volumeMusique.c_str(),
+                      Menu::SLIDER_MUSIQUE_X + Menu::SLIDER_LARGEUR + 25,
+                      Menu::SLIDER_Y - 15, {255, 255, 255, 255});
+        dessinerTexte(volumeEffets.c_str(),
+                      Menu::SLIDER_EFFETS_X + Menu::SLIDER_LARGEUR + 25,
+                      Menu::SLIDER_Y - 15, {255, 255, 255, 255});
     }
 
     // ==========================================
@@ -223,7 +271,11 @@ void JeuGraphique::dessinerLeMenu(const Jeu& jeu) {
         }
         
         // --- Rendu du contenu du bouton ---
-        if (btn.id == 98 || btn.id == 99) {
+        if (btn.id == 5) {
+            dessinerEngrenage(btn);
+        } else if (btn.id == 501 || btn.id == 504) {
+            continue;
+        } else if (btn.id == 98 || btn.id == 99) {
             // Feedback visuel de survol (Hover)
             if (btn.estSurvole) {
                 SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -236,11 +288,98 @@ void JeuGraphique::dessinerLeMenu(const Jeu& jeu) {
             if (textures.count("retour")) {
                 dessinerSprite(textures["retour"], btn.x, btn.y, 50, 50, 255, 255, 255);
             }
+        } else if (menu.getEtatMenu() == 10 && btn.id >= 520 && btn.id < 520 + static_cast<int>(Configuration::NOMBRE_TOUCHES)) {
+            std::string texte = btn.texte;
+            if (texte.find(" : EN ATTENTE") == std::string::npos) {
+                ActionTouche action = static_cast<ActionTouche>(btn.id - 520);
+                SDL_Scancode scancode = configuration.getTouche(action);
+                SDL_Keycode keycode = SDL_GetKeyFromScancode(scancode);
+                const char* nom = SDL_GetKeyName(keycode);
+                std::string nomTouche = nom && *nom ? nom : SDL_GetScancodeName(scancode);
+                if (nomTouche.size() == 1) {
+                    nomTouche[0] = static_cast<char>(
+                        std::toupper(static_cast<unsigned char>(nomTouche[0])));
+                }
+                texte += " : " + nomTouche;
+            }
+            dessinerTexte(texte.c_str(), btn.x, btn.y, couleur);
         } else {
+            if (menu.getEtatMenu() == 10 && (btn.id == 531 || btn.id == 532) && police) {
+                int largeurTexte = 0;
+                int hauteurTexte = 0;
+                TTF_SizeText(police, btn.texte.c_str(), &largeurTexte, &hauteurTexte);
+                dessinerTexte(btn.texte.c_str(),
+                              btn.x + (btn.w - largeurTexte) / 2,
+                              btn.y + (btn.h - hauteurTexte) / 2, couleur);
+            } else {
             // Rendu textuel standard
-            dessinerTexte(btn.texte.c_str(), btn.x, btn.y, couleur);
+                dessinerTexte(btn.texte.c_str(), btn.x, btn.y, couleur);
+            }
         }
     }
+}
+
+void JeuGraphique::dessinerEngrenage(const Bouton& bouton) {
+    const int centreX = bouton.x + bouton.w / 2;
+    const int centreY = bouton.y + bouton.h / 2;
+    SDL_SetRenderDrawColor(renderer,
+        255, bouton.estSurvole ? 235 : 255, bouton.estSurvole ? 190 : 255, 255);
+
+    for (int dent = 0; dent < 8; dent++) {
+        const double angle = dent * 3.14159265358979323846 / 4.0;
+        const double perpendiculaireX = -std::sin(angle);
+        const double perpendiculaireY = std::cos(angle);
+        for (int epaisseur = -1; epaisseur <= 1; epaisseur++) {
+            int x1 = static_cast<int>(std::lround(centreX + std::cos(angle) * 11
+                                                  + perpendiculaireX * epaisseur));
+            int y1 = static_cast<int>(std::lround(centreY + std::sin(angle) * 11
+                                                  + perpendiculaireY * epaisseur));
+            int x2 = static_cast<int>(std::lround(centreX + std::cos(angle) * 18
+                                                  + perpendiculaireX * epaisseur));
+            int y2 = static_cast<int>(std::lround(centreY + std::sin(angle) * 18
+                                                  + perpendiculaireY * epaisseur));
+            SDL_RenderDrawLine(renderer, x1, y1, x2, y2);
+        }
+    }
+
+    for (int segment = 0; segment < 32; segment++) {
+        double angle1 = segment * 2.0 * 3.14159265358979323846 / 32.0;
+        double angle2 = (segment + 1) * 2.0 * 3.14159265358979323846 / 32.0;
+        SDL_RenderDrawLine(renderer,
+            static_cast<int>(std::lround(centreX + std::cos(angle1) * 11)),
+            static_cast<int>(std::lround(centreY + std::sin(angle1) * 11)),
+            static_cast<int>(std::lround(centreX + std::cos(angle2) * 11)),
+            static_cast<int>(std::lround(centreY + std::sin(angle2) * 11)));
+    }
+
+    for (int segment = 0; segment < 24; segment++) {
+        double angle1 = segment * 2.0 * 3.14159265358979323846 / 24.0;
+        double angle2 = (segment + 1) * 2.0 * 3.14159265358979323846 / 24.0;
+        SDL_RenderDrawLine(renderer,
+            static_cast<int>(std::lround(centreX + std::cos(angle1) * 4)),
+            static_cast<int>(std::lround(centreY + std::sin(angle1) * 4)),
+            static_cast<int>(std::lround(centreX + std::cos(angle2) * 4)),
+            static_cast<int>(std::lround(centreY + std::sin(angle2) * 4)));
+    }
+}
+
+void JeuGraphique::dessinerSliderVolume(int x, int volume, bool survole) {
+    volume = std::clamp(volume, 0, 100);
+    const int y = Menu::SLIDER_Y;
+    const int progression = Menu::SLIDER_LARGEUR * volume / 100;
+    SDL_Rect fond = {x, y, Menu::SLIDER_LARGEUR, 12};
+    SDL_SetRenderDrawColor(renderer, 70, 70, 85, 255);
+    SDL_RenderFillRect(renderer, &fond);
+
+    SDL_Rect rempli = {x, y, progression, 12};
+    SDL_SetRenderDrawColor(renderer, survole ? 255 : 220, 180, 45, 255);
+    SDL_RenderFillRect(renderer, &rempli);
+
+    SDL_Rect curseur = {x + progression - 8, y - 6, 16, 24};
+    SDL_SetRenderDrawColor(renderer, 245, 245, 245, 255);
+    SDL_RenderFillRect(renderer, &curseur);
+    SDL_SetRenderDrawColor(renderer, survole ? 255 : 180, 180, 180, 255);
+    SDL_RenderDrawRect(renderer, &curseur);
 }
 
 // ================= ROUTINES DE RENDU DES ENTITÉS =================
@@ -399,26 +538,28 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
 
     // 2. Routines de mise à jour du moteur audio
     int etatJeu = jeu.getEtatJeu();
-    if (etatJeu == 1 && etatAudioActuel != 1) {
-        if (etatAudioActuel == 4) Mix_ResumeMusic(); 
-        else if (musiqueJeu) Mix_PlayMusic(musiqueJeu, -1);
-        else Mix_HaltMusic(); 
-        etatAudioActuel = 1;
-    } 
-    else if (etatJeu == 4 && etatAudioActuel != 4) {
-        Mix_PauseMusic(); 
-        etatAudioActuel = 4;
-    }
-    else if (etatJeu == 2 && etatAudioActuel != 2) {
-        Mix_HaltMusic(); 
-        int res = jeu.getResultatPartie();
-        if (res == 2 && sonDefaite) Mix_PlayChannel(-1, sonDefaite, 0);
-        else if ((res >= 1 && res <= 4) && res != 2 && sonVictoire) Mix_PlayChannel(-1, sonVictoire, 0);
-        etatAudioActuel = 2; 
-    }
-    else if ((etatJeu == 0 || etatJeu == 3) && etatAudioActuel != 0) {
-        if (musiqueMenu) Mix_PlayMusic(musiqueMenu, -1);
-        etatAudioActuel = 0;
+    if (audioInitialise) {
+        if (etatJeu == 1 && etatAudioActuel != 1) {
+            if (etatAudioActuel == 4) Mix_ResumeMusic();
+            else if (musiqueJeu) Mix_PlayMusic(musiqueJeu, -1);
+            else Mix_HaltMusic();
+            etatAudioActuel = 1;
+        }
+        else if (etatJeu == 4 && etatAudioActuel != 4) {
+            Mix_PauseMusic();
+            etatAudioActuel = 4;
+        }
+        else if (etatJeu == 2 && etatAudioActuel != 2) {
+            Mix_HaltMusic();
+            int res = jeu.getResultatPartie();
+            if (res == 2 && sonDefaite) Mix_PlayChannel(-1, sonDefaite, 0);
+            else if ((res >= 1 && res <= 4) && res != 2 && sonVictoire) Mix_PlayChannel(-1, sonVictoire, 0);
+            etatAudioActuel = 2;
+        }
+        else if ((etatJeu == 0 || etatJeu == 3) && etatAudioActuel != 0) {
+            if (musiqueMenu) Mix_PlayMusic(musiqueMenu, -1);
+            etatAudioActuel = 0;
+        }
     }
 
 
@@ -475,20 +616,33 @@ void JeuGraphique::chargerTheme(string nom) {
         textures["mur_destructible_2"] = chargerImage(c.d2.c_str());
         textures["ennemi"] = chargerImage(c.e.c_str());
 
-        if (musiqueJeu) Mix_FreeMusic(musiqueJeu);
-        musiqueJeu = Mix_LoadMUS(("data/audio/" + nom + ".mp3").c_str());
+        if (audioInitialise) {
+            if (musiqueJeu) Mix_FreeMusic(musiqueJeu);
+            musiqueJeu = Mix_LoadMUS(("data/audio/" + nom + ".mp3").c_str());
+        }
     }
 }
 
 void JeuGraphique::jouerSonClic() {
-    if (sonClic) Mix_PlayChannel(-1, sonClic, 0);
+    if (audioInitialise && sonClic) Mix_PlayChannel(-1, sonClic, 0);
+}
+
+void JeuGraphique::appliquerConfiguration(const Configuration& configuration) {
+    if (!audioInitialise) return;
+    int volumeMusique = configuration.musiqueActive
+        ? configuration.volumeMusique * MIX_MAX_VOLUME / 100 : 0;
+    int volumeEffets = configuration.effetsActifs
+        ? configuration.volumeEffets * MIX_MAX_VOLUME / 100 : 0;
+    Mix_VolumeMusic(volumeMusique);
+    Mix_Volume(-1, volumeEffets);
 }
 
 void JeuGraphique::jouerSonAchat() {
-    if (sonAchat) Mix_PlayChannel(-1, sonAchat, 0); 
+    if (audioInitialise && sonAchat) Mix_PlayChannel(-1, sonAchat, 0);
 }
 
 void JeuGraphique::jouerSonExplosion() {
+    if (!audioInitialise) return;
     if (sonExplosion) Mix_PlayChannel(-1, sonExplosion, 0);
     else {
         // Traitement d'erreur d'allocation audio

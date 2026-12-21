@@ -1,4 +1,6 @@
 #include "Jeu.h"
+#include <algorithm>
+#include <iostream>
 
 namespace {
 const char* nomDifficulteIA(DifficulteIA difficulte) {
@@ -21,6 +23,9 @@ Jeu::Jeu() {
     resultatPartie = 0; 
     modeActuel = 1;
     difficulteIA = DifficulteIA::NORMAL;
+    actionToucheEnAttente = -1;
+    sliderEnCours = -1;
+    configuration.charger();
 }
 
 Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
@@ -29,7 +34,17 @@ Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
     resultatPartie = 0; 
     modeActuel = mode;
     this->difficulteIA = difficulteIA;
+    actionToucheEnAttente = -1;
+    sliderEnCours = -1;
+    configuration.charger();
     moteur.initialiserCarte(mode, difficulteIA);
+}
+
+void Jeu::sauvegarderConfiguration() {
+    if (!configuration.sauvegarder()) {
+        std::cerr << "Erreur : impossible d'enregistrer la configuration dans "
+                  << Configuration::CHEMIN_PAR_DEFAUT << std::endl;
+    }
 }
 
 // =========================================================
@@ -38,6 +53,46 @@ Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
 
 void Jeu::update(const Evenement& ev) {
     if (etatJeu == 0) { // Navigation dans les interfaces de menu
+        if (menu.getEtatMenu() == 10 && actionToucheEnAttente < 0) {
+            if (ev.clicSouris) {
+                int slider = menu.sliderVolumeSousSouris(ev.sourisX, ev.sourisY);
+                if (slider >= 0) sliderEnCours = slider;
+            }
+            if (sliderEnCours >= 0) {
+                int volume = menu.volumeDepuisSouris(sliderEnCours, ev.sourisX);
+                int& volumeActuel = sliderEnCours == Menu::SLIDER_MUSIQUE
+                    ? configuration.volumeMusique : configuration.volumeEffets;
+                volumeActuel = volume;
+                if (!ev.sourisGaucheMaintenue) {
+                    sauvegarderConfiguration();
+                    sliderEnCours = -1;
+                }
+                menu.chargerBoutonsParametres(
+                    configuration, actionToucheEnAttente, messageParametres);
+                return;
+            }
+        }
+
+        if (menu.getEtatMenu() == 10 && actionToucheEnAttente >= 0) {
+            if (ev.nouvelleTouche) {
+                if (ev.touchePressee == SDL_SCANCODE_ESCAPE) {
+                    actionToucheEnAttente = -1;
+                    messageParametres = "Remappage annule.";
+                } else if (configuration.definirTouche(
+                               static_cast<ActionTouche>(actionToucheEnAttente),
+                               ev.touchePressee)) {
+                    actionToucheEnAttente = -1;
+                    messageParametres = "Touche enregistree.";
+                    sauvegarderConfiguration();
+                } else {
+                    messageParametres = "Touche indisponible ou deja utilisee.";
+                }
+                menu.chargerBoutonsParametres(
+                    configuration, actionToucheEnAttente, messageParametres);
+            }
+            return;
+        }
+
         int action = menu.update(ev);
         int etatM = menu.getEtatMenu(); 
 
@@ -99,6 +154,41 @@ void Jeu::update(const Evenement& ev) {
                     menu.setOnglet(0);
                     menu.chargerBoutonsCasier(profil); 
                 }
+                else if (action == 5) {
+                    actionToucheEnAttente = -1;
+                    messageParametres.clear();
+                    menu.chargerBoutonsParametres(configuration);
+                }
+            }
+
+            else if (etatM == 10) {
+                bool configurationModifiee = true;
+                switch (action) {
+                    case 500: configuration.musiqueActive = !configuration.musiqueActive; break;
+                    case 503: configuration.effetsActifs = !configuration.effetsActifs; break;
+                    case 531:
+                        configuration = Configuration();
+                        messageParametres = "Configuration reinitialisee.";
+                        break;
+                    case 532:
+                        sauvegarderConfiguration();
+                        actionToucheEnAttente = -1;
+                        messageParametres.clear();
+                        menu.setEtatMenu(0);
+                        menu.chargerBoutonsPrincipal();
+                        return;
+                    default:
+                        if (action >= 520 && action < 520 + static_cast<int>(Configuration::NOMBRE_TOUCHES)) {
+                            actionToucheEnAttente = action - 520;
+                            messageParametres = "Appuyez sur une touche; Echap annule.";
+                        } else {
+                            configurationModifiee = false;
+                        }
+                        break;
+                }
+                if (configurationModifiee) sauvegarderConfiguration();
+                menu.chargerBoutonsParametres(
+                    configuration, actionToucheEnAttente, messageParametres);
             }
 
             // Sélection du mode de jeu

@@ -1,5 +1,7 @@
 #include "Menu.h"
+#include "Configuration.h"
 #include "ProfilJoueur.h"
+#include <algorithm>
 
 // ==========================================
 // CONSTRUCTEUR ET UPDATE
@@ -43,8 +45,61 @@ void Menu::chargerBoutonsPrincipal() {
     boutons.push_back({650, 350, 400, 50, "MODE AVANCE", 2, false});
     boutons.push_back({650, 450, 400, 50, "BOUTIQUE", 3, false});
     boutons.push_back({650, 550, 400, 50, "MON CASIER", 4, false});
-    boutons.push_back({650, 650, 400, 50, "QUITTER LE JEU", -1, false}); 
+    boutons.push_back({650, 650, 400, 50, "QUITTER LE JEU", -1, false});
+    boutons.push_back({1620, 30, 50, 50, "", 5, false});
     boutons.push_back({30, 30, 50, 50, "", 98, false}); 
+}
+
+void Menu::chargerBoutonsParametres(const Configuration& configuration,
+                                    int actionToucheEnAttente,
+                                    const std::string& message) {
+    etatMenu = 10;
+    titreActuel = "- PARAMETRES -";
+    messageParametres = message;
+    boutons.clear();
+
+    boutons.push_back({250, 220, 200, 45,
+        std::string("MUSIQUE ") + (configuration.musiqueActive ? "ON" : "OFF"), 500, false});
+    boutons.push_back({SLIDER_MUSIQUE_X - 15, SLIDER_Y - 15,
+        SLIDER_LARGEUR + 30, 45, "", 501, false});
+    boutons.push_back({900, 220, 200, 45,
+        std::string("EFFETS ") + (configuration.effetsActifs ? "ON" : "OFF"), 503, false});
+    boutons.push_back({SLIDER_EFFETS_X - 15, SLIDER_Y - 15,
+        SLIDER_LARGEUR + 30, 45, "", 504, false});
+
+    const std::string libelles[] = {
+        "J1 HAUT", "J1 BAS", "J1 GAUCHE", "J1 DROITE", "J1 BOMBE",
+        "J2 HAUT", "J2 BAS", "J2 GAUCHE", "J2 DROITE", "J2 BOMBE", "PAUSE (+ ECHAP)"
+    };
+    for (int i = 0; i < static_cast<int>(Configuration::NOMBRE_TOUCHES); i++) {
+        int x = i < 5 ? 250 : 900;
+        int y = i < 5 ? 300 + i * 55 : 300 + (i - 5) * 55;
+        std::string texte = libelles[i];
+        if (actionToucheEnAttente == i) texte += " : EN ATTENTE";
+        boutons.push_back({x, y, 600, 45, texte, 520 + i, false});
+    }
+
+    boutons.push_back({600, 700, 230, 45, "REINITIALISER", 531, false});
+    boutons.push_back({900, 700, 230, 45, "RETOUR", 532, false});
+}
+
+int Menu::sliderVolumeSousSouris(int x, int y) const {
+    if (y < SLIDER_Y - 15 || y > SLIDER_Y + 30) return -1;
+    if (x >= SLIDER_MUSIQUE_X - 15
+        && x <= SLIDER_MUSIQUE_X + SLIDER_LARGEUR + 15) {
+        return SLIDER_MUSIQUE;
+    }
+    if (x >= SLIDER_EFFETS_X - 15
+        && x <= SLIDER_EFFETS_X + SLIDER_LARGEUR + 15) {
+        return SLIDER_EFFETS;
+    }
+    return -1;
+}
+
+int Menu::volumeDepuisSouris(int slider, int x) const {
+    int debut = slider == SLIDER_MUSIQUE ? SLIDER_MUSIQUE_X : SLIDER_EFFETS_X;
+    x = std::clamp(x, debut, debut + SLIDER_LARGEUR);
+    return (x - debut) * 100 / SLIDER_LARGEUR;
 }
 
 void Menu::chargerBoutonsClassique() {
