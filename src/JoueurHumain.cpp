@@ -69,6 +69,7 @@ void JoueurHumain::appliquerBonus(int type) {
     else if (type == 4) { bouclier = true; cout << "Bouclier active !" << endl; }
     else if (type >= 5 && type <= 8) { // Application des altérations d'état négatives
         timerMalus = 5.0f;
+        malusActif = true;
         if (type == 5) { tempsExplosion = 1.5f; cout << "MALUS : Rapide !" << endl; }
         else if (type == 6) { tempsExplosion = 6.0f; cout << "MALUS : Lent !" << endl; }
         else if (type == 7) { nbBombesMax = 1; cout << "MALUS : Perte bombes !" << endl; }
@@ -88,6 +89,7 @@ void JoueurHumain::mettreAJour() {
             controlesInverses = false;
             tempsExplosion = 3.0f; // Restauration de la valeur par défaut
             malusPerteBombes = false; // Réinitialisation de sécurité
+            malusActif = false;
             cout << "Fini le malus !" << endl;
         }
     }

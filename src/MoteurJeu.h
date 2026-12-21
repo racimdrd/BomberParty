@@ -14,6 +14,20 @@
 #include <utility>
 #include <vector>
 
+struct StatistiquesParticipant {
+    int caissesDetruites = 0;
+    int bombesPosees = 0;
+    int bonusMalusRamasses = 0;
+    float tempsSurvie = 0.0f;
+
+    void accumuler(const StatistiquesParticipant& autres) {
+        caissesDetruites += autres.caissesDetruites;
+        bombesPosees += autres.bombesPosees;
+        bonusMalusRamasses += autres.bonusMalusRamasses;
+        tempsSurvie += autres.tempsSurvie;
+    }
+};
+
 /**
  * @class MoteurJeu
  * @brief Le cœur de la boucle de gameplay (La Physique et la Logique).
@@ -42,6 +56,8 @@ private:
     std::vector<std::pair<int, int>> spiraleMortSubite;
     std::size_t prochaineCaseSpirale = 0;
     int blocsMortSubiteCrees = 0;
+    StatistiquesParticipant statistiquesJ1;
+    StatistiquesParticipant statistiquesAdversaire;
 
     /**
      * @brief Lit le fichier texte du niveau et génère les murs correspondants.
@@ -81,6 +97,8 @@ private:
     void initialiserSpiraleMortSubite();
     void mettreAJourMortSubite(float deltaTime);
     void faireTomberBloc(int caseX, int caseY);
+    StatistiquesParticipant& statistiquesPourParticipant(int idParticipant);
+    void enregistrerTempsSurvie(float deltaTime);
 
     /**
      * @brief Supprime définitivement de la mémoire toutes les entités marquées "estDetruitFlag = true".
@@ -125,6 +143,7 @@ public:
      * @param nouvelleEntite Pointeur vers l'entité à ajouter.
      */
     void ajouterEntite(Entite* nouvelleEntite);
+    void enregistrerCaisseDetruite(int idParticipant);
     
     /**
      * @brief Vérifie si un rectangle entre en collision avec un élément solide de la carte.
@@ -149,6 +168,10 @@ public:
     int getSecondesChronoAffiche() const;
     bool estMortSubiteActive() const { return mortSubiteActive; }
     int getNombreBlocsMortSubite() const { return blocsMortSubiteCrees; }
+    const StatistiquesParticipant& getStatistiquesJ1() const { return statistiquesJ1; }
+    const StatistiquesParticipant& getStatistiquesAdversaire() const {
+        return statistiquesAdversaire;
+    }
     
     /**
      * @brief Récupère la liste complète des entités (pour l'affichage graphique par exemple).

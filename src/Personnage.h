@@ -30,6 +30,7 @@ protected:
     bool bouclier;              ///< true si le personnage est protégé contre la prochaine explosion.
     bool controlesInverses;     ///< true si le malus de confusion directionnelle est actif.
     bool malusPerteBombes;      ///< true si le malus empêchant de poser des bombes est actif.
+    bool malusActif;            ///< Indique qu'un malus visuel est en cours.
 
 public:
     /**
@@ -71,6 +72,7 @@ public:
     void setBouclierActif(bool etat); 
     float getTempsExplosion() const;
     bool aBouclier() const;
+    bool aMalusActif() const;
     bool aControlesInverses() const;
     bool aMalusPerteBombes() const;
     

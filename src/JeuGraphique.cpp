@@ -15,6 +15,8 @@ using namespace std;
 // ================= CHARGEMENT DES RESSOURCES =================
 
 namespace {
+constexpr Uint32 DUREE_TREMBLEMENT_MS = 140;
+
 string nomFormatMatch(int manchesPourGagner) {
     if (manchesPourGagner == 2) return "BO3";
     if (manchesPourGagner == 3) return "BO5";
@@ -179,6 +181,52 @@ void JeuGraphique::dessinerSpriteAnime(SDL_Texture* tex, int x, int y, int w, in
     SDL_Rect src = { frameX * frameW, frameY * frameH, frameW, frameH }; 
     SDL_Rect dest = { x, y, w, h }; 
     SDL_RenderCopy(renderer, tex, &src, &dest);
+}
+
+void JeuGraphique::dessinerSpritePersonnageAnime(
+    SDL_Texture* tex, const Personnage& personnage, int x, int y, int w, int h,
+    int colonnes, int lignes, int frameX, int frameY) {
+    if (!tex) return;
+
+    if (personnage.aBouclier()) {
+        SDL_SetTextureColorMod(tex, 150, 225, 255);
+    } else if (personnage.aMalusActif()) {
+        SDL_SetTextureColorMod(tex, 255, 155, 155);
+    }
+
+    dessinerSpriteAnime(tex, x, y, w, h, colonnes, lignes, frameX, frameY);
+    SDL_SetTextureColorMod(tex, 255, 255, 255);
+}
+
+void JeuGraphique::declencherTremblement(int intensite) {
+    Uint32 maintenant = SDL_GetTicks();
+    debutTremblement = maintenant;
+    finTremblement = maintenant + DUREE_TREMBLEMENT_MS;
+    intensiteTremblement = std::max(intensiteTremblement,
+                                    std::clamp(intensite, 1, 5));
+}
+
+void JeuGraphique::actualiserTremblement(int etatJeu) {
+    Uint32 maintenant = SDL_GetTicks();
+    if (etatJeu != 1 || finTremblement == 0
+        || SDL_TICKS_PASSED(maintenant, finTremblement)) {
+        debutTremblement = 0;
+        finTremblement = 0;
+        intensiteTremblement = 0;
+        decalageCameraX = 0;
+        decalageCameraY = 0;
+        return;
+    }
+
+    Uint32 dureeEcoulee = maintenant - debutTremblement;
+    float progression = std::min(
+        1.0f, dureeEcoulee / static_cast<float>(DUREE_TREMBLEMENT_MS));
+    float enveloppe = 1.0f - progression;
+    float secondes = dureeEcoulee / 1000.0f;
+    decalageCameraX = static_cast<int>(std::lround(
+        std::sin(secondes * 95.0f) * intensiteTremblement * enveloppe));
+    decalageCameraY = static_cast<int>(std::lround(
+        std::cos(secondes * 110.0f) * intensiteTremblement * enveloppe));
 }
 
 void JeuGraphique::effacer() { 
@@ -474,9 +522,16 @@ void JeuGraphique::dessinerUneBombe(Bombe* b, const Jeu& jeu, int px, int py) {
     if (b->getTimer() < 0.5f) {
         
         // Verrou d'exécution unique pour l'effet sonore
-        if (!b->getSonJoue()) {
+        if (!b->getSonJoue() && jeu.getEtatJeu() == 1) {
             jouerSonExplosion();
             b->marquerSonJoue(); 
+            const int directions[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+            int porteeMax = 0;
+            for (const auto& direction : directions) {
+                porteeMax = max(porteeMax, b->getFlamme(
+                    direction[0], direction[1], jeu.getMoteur()));
+            }
+            declencherTremblement(1 + porteeMax);
         }
         
         int idExplo = jeu.getProfil().getExploEquipe(idProprio);
@@ -508,7 +563,8 @@ void JeuGraphique::dessinerUnJoueur(JoueurHumain* jh, const Jeu& jeu, int& idHUD
         colonne = 1 + getAnimationFrame(3, 8.0f); 
     }
 
-    dessinerSpriteAnime(tex, px, py, 55, 55, 4, 4, colonne, ligne);
+    dessinerSpritePersonnageAnime(
+        tex, *jh, px, py, 55, 55, 4, 4, colonne, ligne);
     
     if (idHUD == 1) dessinerHUD(jh, 0, 1, jeu.getProfil().getCreditsJ1());
     else dessinerHUD(jh, 1475, 2, jeu.getProfil().getCreditsJ2());
@@ -516,12 +572,16 @@ void JeuGraphique::dessinerUnJoueur(JoueurHumain* jh, const Jeu& jeu, int& idHUD
 }
 
 void JeuGraphique::dessinerExplosion(Bombe* b, const MoteurJeu& m, SDL_Texture* tex) {
-    dessinerSprite(tex, b->getX()*5+225, b->getY()*5+100, 55, 55, 255, 100, 0);
+    dessinerSprite(tex, b->getX()*5+225+decalageCameraX,
+                   b->getY()*5+100+decalageCameraY, 55, 55, 255, 100, 0);
     int dirs[4][2] = {{0,-1}, {0,1}, {-1,0}, {1,0}};
     for (int d = 0; d < 4; d++) {
         int taille = b->getFlamme(dirs[d][0], dirs[d][1], m); 
         for (int k = 1; k <= taille; k++) {
-            dessinerSprite(tex, (b->getX() + dirs[d][0]*k*10)*5+225, (b->getY() + dirs[d][1]*k*10)*5+100, 55, 55, 255, 100, 0);
+            dessinerSprite(tex,
+                (b->getX() + dirs[d][0]*k*10)*5 + 225 + decalageCameraX,
+                (b->getY() + dirs[d][1]*k*10)*5 + 100 + decalageCameraY,
+                55, 55, 255, 100, 0);
         }
     }
 }
@@ -549,7 +609,8 @@ void JeuGraphique::dessinerHUD(JoueurHumain* j, int offsetX, int id, int credits
 // ================= RENDU DE LA SCÈNE DE JEU =================
 
 void JeuGraphique::dessinerLeJeu(const Jeu& jeu) {
-    dessinerSprite(textures["fond"], 225, 100, 1250, 600, 255, 255, 255); 
+    dessinerSprite(textures["fond"], 225 + decalageCameraX,
+                   100 + decalageCameraY, 1250, 600, 255, 255, 255);
     dessinerSprite(nullptr, 1475, 0, 225, 800, 40, 40, 50); // Zone d'interface latérale
 
     int idHUD = 1;
@@ -558,7 +619,8 @@ void JeuGraphique::dessinerLeJeu(const Jeu& jeu) {
     for(int i = 0; i < toutes.getTaille(); i++) {
         Entite* e = toutes.getElement(i);
         if (!e || e->estDetruit()) continue;
-        int px = e->getX() * 5 + 225, py = e->getY() * 5 + 100;
+        int px = e->getX() * 5 + 225 + decalageCameraX;
+        int py = e->getY() * 5 + 100 + decalageCameraY;
 
         if (Obstacle* o = dynamic_cast<Obstacle*>(e)) dessinerUnObstacle(o, px, py);
         else if (Bonus* b = dynamic_cast<Bonus*>(e)) dessinerUnBonus(b, px, py);
@@ -584,7 +646,9 @@ void JeuGraphique::dessinerLeJeu(const Jeu& jeu) {
                 else if (dirIA == 1) ligne = 3; 
 
                 // Rendu de l'animation par découpage de la spritesheet
-                dessinerSpriteAnime(textures[cleTexIA], px, py, 55, 55, 4, 4, ia->getFrameAnimation(), ligne);
+                dessinerSpritePersonnageAnime(
+                    textures[cleTexIA], *ia, px, py, 55, 55, 4, 4,
+                    ia->getFrameAnimation(), ligne);
             } else {
                 // Fallback : Rendu de sécurité sans animation
                 dessinerSprite(textures["ennemi"], px, py, 55, 55, 255, 255, 255);
@@ -629,6 +693,7 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
 
     // 2. Routines de mise à jour du moteur audio
     int etatJeu = jeu.getEtatJeu();
+    actualiserTremblement(etatJeu);
     if (audioInitialise) {
         if (etatJeu == 1 && etatAudioActuel != 1) {
             if (etatAudioActuel == 4) Mix_ResumeMusic();
@@ -710,6 +775,40 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
                         + to_string(jeu.getScoreMatch().victoiresJ1) + " - "
                         + to_string(jeu.getScoreMatch().victoiresJ2);
                     dessinerTexte(scoreFinal.c_str(), 500, 225, {255, 215, 0, 255});
+
+                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                    SDL_SetRenderDrawColor(renderer, 12, 12, 28, 225);
+                    SDL_Rect panneauStats = {350, 490, 1000, 285};
+                    SDL_RenderFillRect(renderer, &panneauStats);
+                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+                    const StatistiquesParticipant& statsJ1 =
+                        jeu.getStatistiquesJ1Match();
+                    const StatistiquesParticipant& statsAdversaire =
+                        jeu.getStatistiquesAdversaireMatch();
+                    string adversaireStats =
+                        (jeu.getMoteur().getModeActuel() == 1
+                         || jeu.getMoteur().getModeActuel() == 3) ? "IA" : "JOUEUR 2";
+                    dessinerTexte("STATISTIQUES DU MATCH", 650, 505,
+                                  {255, 215, 0, 255});
+                    auto dessinerStatistiques = [&](const string& nom,
+                                                    const StatistiquesParticipant& stats,
+                                                    int y) {
+                        string ligne1 = nom + "  Caisses &: "
+                            + to_string(stats.caissesDetruites)
+                            + "  Bombes: " + to_string(stats.bombesPosees);
+                        string ligne2 = "Bonus/malus: "
+                            + to_string(stats.bonusMalusRamasses)
+                            + "  Survie: "
+                            + to_string(static_cast<int>(std::lround(stats.tempsSurvie)))
+                            + " s";
+                        dessinerTexte(ligne1.c_str(), 450, y,
+                                      {255, 255, 255, 255});
+                        dessinerTexte(ligne2.c_str(), 500, y + 35,
+                                      {220, 220, 230, 255});
+                    };
+                    dessinerStatistiques("JOUEUR 1", statsJ1, 545);
+                    dessinerStatistiques(adversaireStats, statsAdversaire, 645);
                 }
             }
         }

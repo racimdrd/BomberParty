@@ -25,6 +25,7 @@ class JoueurHumain;
 class Obstacle;
 class Bonus;
 class IA;
+class Personnage;
 
 /**
  * @class JeuGraphique
@@ -47,6 +48,11 @@ private:
     Mix_Chunk* sonExplosion = nullptr;    ///< Effet sonore lors de l'explosion d'une bombe.
 
     int etatAudioActuel = -1;        ///< Mémorise quel type de musique est en cours de lecture.
+    Uint32 debutTremblement = 0;
+    Uint32 finTremblement = 0;
+    int intensiteTremblement = 0;
+    int decalageCameraX = 0;
+    int decalageCameraY = 0;
     bool sdlInitialise = false;
     bool imageInitialise = false;
     bool ttfInitialise = false;
@@ -75,6 +81,11 @@ private:
      */
     int getAnimationFrame(int nbFrames, float vitesse);
     void dessinerSpriteAnime(SDL_Texture* tex, int x, int y, int w, int h, int colonnes, int lignes, int frameX, int frameY);
+    void dessinerSpritePersonnageAnime(SDL_Texture* tex, const Personnage& personnage,
+                                       int x, int y, int w, int h, int colonnes,
+                                       int lignes, int frameX, int frameY);
+    void declencherTremblement(int intensite);
+    void actualiserTremblement(int etatJeu);
 
     // Les sous-fonctions d'affichage passif
     void dessinerLeMenu(const Jeu& jeu);

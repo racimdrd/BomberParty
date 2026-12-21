@@ -811,6 +811,73 @@ void testChronoAffichePendantMortSubite() {
     cout << "-> Le chrono affiche le temps supplementaire pendant la spirale !" << endl;
 }
 
+void testStatistiquesParticipantEtMatch() {
+    cout << "Test des statistiques de match et de leur reinitialisation..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2);
+    JoueurHumain* joueur1 = moteur.getJoueurPrincipal();
+    moteur.ajouterEntite(new Obstacle(
+        Vecteur2D(110.0f, 50.0f), Vecteur2D(10.0f, 10.0f), true));
+    moteur.ajouterEntite(new Bombe(
+        Vecteur2D(100.0f, 50.0f), Vecteur2D(10.0f, 10.0f), 0.01f, 2, joueur1));
+    moteur.ajouterEntite(new Bonus(
+        Vecteur2D(joueur1->getX(), joueur1->getY()),
+        Vecteur2D(10.0f, 10.0f), 1));
+
+    Evenement ev;
+    ev.deltaTime = 0.02f;
+    moteur.update(ev);
+    const StatistiquesParticipant& statistiques = moteur.getStatistiquesJ1();
+    assert(statistiques.bombesPosees == 1);
+    assert(statistiques.caissesDetruites >= 1);
+    assert(statistiques.bonusMalusRamasses == 1);
+    assert(statistiques.tempsSurvie >= ev.deltaTime);
+
+    moteur.initialiserCarte(2);
+    assert(moteur.getStatistiquesJ1().caissesDetruites == 0);
+    assert(moteur.getStatistiquesJ1().bombesPosees == 0);
+    assert(moteur.getStatistiquesJ1().bonusMalusRamasses == 0);
+    assert(moteur.getStatistiquesJ1().tempsSurvie == 0.0f);
+
+    Jeu jeu(2);
+    JoueurHumain* joueur2 = nullptr;
+    const TableauDynamique& entites = jeu.getMoteur().getToutesLesEntites();
+    for (int i = 0; i < entites.getTaille(); ++i) {
+        if (JoueurHumain* joueur =
+                dynamic_cast<JoueurHumain*>(entites.getElement(i))) {
+            if (joueur->getIdJoueur() == 2) joueur2 = joueur;
+        }
+    }
+    assert(joueur2);
+    jeu.getMoteur().ajouterEntite(new Bombe(
+        Vecteur2D(100.0f, 50.0f), Vecteur2D(10.0f, 10.0f), 100.0f, 2, joueur2));
+    jeu.getMoteur().ajouterEntite(new Bonus(
+        Vecteur2D(jeu.getMoteur().getJoueurPrincipal()->getX(),
+                  jeu.getMoteur().getJoueurPrincipal()->getY()),
+        Vecteur2D(10.0f, 10.0f), 1));
+    ev.deltaTime = 0.2f;
+    jeu.update(ev);
+    joueur2->detruire();
+    ev.deltaTime = 0.1f;
+    jeu.update(ev);
+    assert(jeu.getEtatJeu() == 2);
+    assert(jeu.getStatistiquesJ1Match().bonusMalusRamasses == 1);
+    assert(jeu.getStatistiquesJ1Match().tempsSurvie > 0.0f);
+    assert(jeu.getStatistiquesAdversaireMatch().bombesPosees == 1);
+
+    ev.deltaTime = 3.0f;
+    jeu.update(ev);
+    assert(jeu.getEtatJeu() == 3);
+    ev.reinitialiser();
+    ev.actionValider = true;
+    jeu.update(ev);
+    assert(jeu.getEtatJeu() == 1);
+    assert(jeu.getStatistiquesJ1Match().bonusMalusRamasses == 0);
+    assert(jeu.getStatistiquesJ1Match().tempsSurvie == 0.0f);
+    assert(jeu.getStatistiquesAdversaireMatch().bombesPosees == 0);
+    cout << "-> Compteurs, cumul du match et reset vérifiés !" << endl;
+}
+
 void testTransitionApresMortEtFinDeManche() {
     cout << "Test des transitions apres mort, egalite et fin de manche..." << endl;
     Jeu egalite(2);
@@ -902,6 +969,7 @@ int main() {
     testReactionEnChaineDesBombes();
     testMortSubiteEtReinitialisation();
     testChronoAffichePendantMortSubite();
+    testStatistiquesParticipantEtMatch();
     testTransitionApresMortEtFinDeManche();
     testProfilJoueur();
     

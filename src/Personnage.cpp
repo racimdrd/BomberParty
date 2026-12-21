@@ -22,6 +22,7 @@ Personnage::Personnage(Vecteur2D position, Vecteur2D dimension, float vit)
     bouclier = false;
     controlesInverses = false;
     malusPerteBombes = false;
+    malusActif = false;
     direction = Vecteur2D(0.0f, 0.0f);
 }
 
@@ -72,10 +73,10 @@ void Personnage::appliquerBonus(int typeBonus) {
         case 3: porteeBombe++; cout << "Bonus : Rayon Explosion +1 !" << endl; break;
         case 4: bouclier = true; cout << "Bonus : BOUCLIER ACTIVE !" << endl; break;
         
-        case 5: tempsExplosion = 1.0f; cout << "MALUS : Bombes ultra-rapides !" << endl; break;
-        case 6: tempsExplosion = 8.0f; cout << "MALUS : Bombes a retardement !" << endl; break;
-        case 7: nbBombesMax = 1; cout << "MALUS : Perte de toutes les bombes supplementaires !" << endl; break;
-        case 8: controlesInverses = true; cout << "MALUS : Controles Inverses !" << endl; break;
+        case 5: tempsExplosion = 1.0f; malusActif = true; cout << "MALUS : Bombes ultra-rapides !" << endl; break;
+        case 6: tempsExplosion = 8.0f; malusActif = true; cout << "MALUS : Bombes a retardement !" << endl; break;
+        case 7: nbBombesMax = 1; malusActif = true; cout << "MALUS : Perte de toutes les bombes supplementaires !" << endl; break;
+        case 8: controlesInverses = true; malusActif = true; cout << "MALUS : Controles Inverses !" << endl; break;
     }
 }
 
@@ -104,6 +105,7 @@ int Personnage::getNbBombesMax() const { return nbBombesMax; }
 int Personnage::getPorteeBombe() const { return porteeBombe; }
 float Personnage::getTempsExplosion() const { return tempsExplosion; }
 bool Personnage::aBouclier() const { return bouclier; }
+bool Personnage::aMalusActif() const { return malusActif; }
 bool Personnage::aControlesInverses() const { return controlesInverses; }
 
 void Personnage::setBouclierActif(bool etat) {

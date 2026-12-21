@@ -58,6 +58,8 @@ private:
     int niveauActuel;
     int manchesPourGagner;
     ScoreMatch scoreMatch;
+    StatistiquesParticipant statistiquesJ1Match;
+    StatistiquesParticipant statistiquesAdversaireMatch;
     bool matchTermine;
     bool modeTerminal;
     ProfilJoueur profil;    ///< Données persistantes (Skins, inventaire, crédits).
@@ -106,6 +108,12 @@ public:
     int getNiveauActuel() const { return niveauActuel; }
     int getManchesPourGagner() const { return manchesPourGagner; }
     const ScoreMatch& getScoreMatch() const { return scoreMatch; }
+    const StatistiquesParticipant& getStatistiquesJ1Match() const {
+        return statistiquesJ1Match;
+    }
+    const StatistiquesParticipant& getStatistiquesAdversaireMatch() const {
+        return statistiquesAdversaireMatch;
+    }
     bool estMatchTermine() const { return matchTermine; }
 
     /**

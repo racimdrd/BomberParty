@@ -1,6 +1,7 @@
 #include "Bombe.h"
 #include "MoteurJeu.h"
 #include "JoueurHumain.h"
+#include "Obstacle.h"
 #include <algorithm>
 #include <iostream>
 #include <cmath> 
@@ -79,7 +80,14 @@ bool Bombe::traiterCaseExplosion(Rectangle rectTest, MoteurJeu* moteur) {
         // Vérification des collisions avec les entités tierces
         if (e && !e->estDetruit() && e != this && rectTest.intersecte(e->getHitbox())) {
             
-            e->reagirExplosion(); // Déclenchement de la réaction à l'explosion selon l'entité
+            if (Obstacle* obstacle = dynamic_cast<Obstacle*>(e)) {
+                obstacle->reagirExplosion();
+                if (obstacle->estDestructible() && obstacle->estDetruit()) {
+                    moteur->enregistrerCaisseDetruite(idPoseur);
+                }
+            } else {
+                e->reagirExplosion();
+            }
             if (e->bloqueExplosion()) bloqueSouffle = true;
         }
     }

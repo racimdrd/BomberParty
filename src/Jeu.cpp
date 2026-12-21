@@ -66,6 +66,8 @@ void Jeu::demarrerManche() {
 
 void Jeu::demarrerMatch() {
     scoreMatch.reinitialiser(manchesPourGagner);
+    statistiquesJ1Match = {};
+    statistiquesAdversaireMatch = {};
     matchTermine = false;
     demarrerManche();
 }
@@ -333,6 +335,9 @@ void Jeu::update(const Evenement& ev) {
         if (etatPartie != 0) {
             etatJeu = 2;
             timerFin = 0.0f;
+            statistiquesJ1Match.accumuler(moteur.getStatistiquesJ1());
+            statistiquesAdversaireMatch.accumuler(
+                moteur.getStatistiquesAdversaire());
 
             if (modeActuel == 1 || modeActuel == 3) {
                 if (etatPartie == 1) {

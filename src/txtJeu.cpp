@@ -104,8 +104,28 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
         for (size_t i = 0; i < gagnant.size() && i < 40; i++) {
             win.print(static_cast<int>(i), 15, gagnant[i]);
         }
+        const char* legende = "C&=caisses B=bombes R=ramasses S=survie";
+        for (int i = 0; legende[i] && i < 40; ++i) {
+            win.print(i, 16, legende[i]);
+        }
+        auto ecrireStatistiques = [&](const std::string& nom,
+                                      const StatistiquesParticipant& stats,
+                                      int ligne) {
+            std::string resumeStats = nom
+                + " C&:" + std::to_string(stats.caissesDetruites)
+                + " B:" + std::to_string(stats.bombesPosees)
+                + " R:" + std::to_string(stats.bonusMalusRamasses)
+                + " S:" + std::to_string(static_cast<int>(stats.tempsSurvie)) + "s";
+            for (size_t i = 0; i < resumeStats.size() && i < 40; ++i) {
+                win.print(static_cast<int>(i), ligne, resumeStats[i]);
+            }
+        };
+        ecrireStatistiques("J1", jeu.getStatistiquesJ1Match(), 17);
+        ecrireStatistiques(
+            moteur.getModeActuel() == 1 || moteur.getModeActuel() == 3 ? "IA" : "J2",
+            jeu.getStatistiquesAdversaireMatch(), 18);
         const char* aide = "Enter: rejouer, x: quitter";
-        for (int i = 0; aide[i] && i < 40; i++) win.print(i, 16, aide[i]);
+        for (int i = 0; aide[i] && i < 40; i++) win.print(i, 19, aide[i]);
     }
 
     win.draw();

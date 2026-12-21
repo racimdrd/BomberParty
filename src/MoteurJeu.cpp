@@ -34,6 +34,8 @@ MoteurJeu::MoteurJeu() {
     tempsDepuisDernierBloc = 0.0f;
     prochaineCaseSpirale = 0;
     blocsMortSubiteCrees = 0;
+    statistiquesJ1 = {};
+    statistiquesAdversaire = {};
     srand(time(NULL)); 
 }
 
@@ -60,6 +62,8 @@ void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte, int niveau) 
     tempsDepuisDernierBloc = 0.0f;
     prochaineCaseSpirale = 0;
     blocsMortSubiteCrees = 0;
+    statistiquesJ1 = {};
+    statistiquesAdversaire = {};
     initialiserSpiraleMortSubite();
 
     // Instanciation du nouvel environnement de jeu
@@ -80,6 +84,7 @@ void MoteurJeu::update(const Evenement& ev) {
             if (!ia->estDetruit()) gererDeplacementIA(ia, ev.deltaTime);
         }
     }
+    enregistrerTempsSurvie(ev.deltaTime);
     mettreAJourMortSubite(ev.deltaTime);
     nettoyerEntitesMortes();
 }
@@ -163,6 +168,25 @@ void MoteurJeu::faireTomberBloc(int caseX, int caseY) {
     ajouterEntite(new Obstacle(Vecteur2D(caseX * TAILLE_CASE, caseY * TAILLE_CASE),
                               Vecteur2D(TAILLE_CASE, TAILLE_CASE), false));
     ++blocsMortSubiteCrees;
+}
+
+StatistiquesParticipant& MoteurJeu::statistiquesPourParticipant(int idParticipant) {
+    return idParticipant == 1 ? statistiquesJ1 : statistiquesAdversaire;
+}
+
+void MoteurJeu::enregistrerTempsSurvie(float deltaTime) {
+    float dt = max(0.0f, deltaTime);
+    for (int i = 0; i < toutesLesEntites.getTaille(); ++i) {
+        Entite* entite = toutesLesEntites.getElement(i);
+        Personnage* personnage = dynamic_cast<Personnage*>(entite);
+        if (!personnage || personnage->estDetruit()) continue;
+
+        int idParticipant = 0;
+        if (JoueurHumain* joueur = dynamic_cast<JoueurHumain*>(personnage)) {
+            idParticipant = joueur->getIdJoueur();
+        }
+        statistiquesPourParticipant(idParticipant).tempsSurvie += dt;
+    }
 }
 
 void MoteurJeu::genererGrille() {
@@ -364,6 +388,11 @@ void MoteurJeu::gererRamassageBonus() {
                 Personnage* personnage = dynamic_cast<Personnage*>(entite);
                 if (personnage && !personnage->estDetruit()
                     && personnage->getHitbox().intersecte(b->getHitbox())) {
+                    int idParticipant = 0;
+                    if (JoueurHumain* joueur = dynamic_cast<JoueurHumain*>(personnage)) {
+                        idParticipant = joueur->getIdJoueur();
+                    }
+                    ++statistiquesPourParticipant(idParticipant).bonusMalusRamasses;
                     personnage->appliquerBonus(b->getType());
                     b->detruire();
                     break;
@@ -384,7 +413,15 @@ void MoteurJeu::mettreAJourMobiles(float deltaTime) {
 }
 
 void MoteurJeu::ajouterEntite(Entite* e) {
-    if (e) toutesLesEntites.ajouterElement(e);
+    if (!e) return;
+    toutesLesEntites.ajouterElement(e);
+    if (Bombe* bombe = dynamic_cast<Bombe*>(e)) {
+        ++statistiquesPourParticipant(bombe->getIdProprietaire()).bombesPosees;
+    }
+}
+
+void MoteurJeu::enregistrerCaisseDetruite(int idParticipant) {
+    ++statistiquesPourParticipant(idParticipant).caissesDetruites;
 }
 
 bool MoteurJeu::testerCollisions(const Rectangle& rectA_Tester, const Entite* entiteIgnoree, const Rectangle* ancienneHitbox) const {
