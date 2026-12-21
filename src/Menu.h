@@ -94,6 +94,7 @@ public:
     void chargerBoutonsChoixTheme(const std::string& difficulteIA = "");
     void chargerBoutonsChoixCarteFormat(int niveau, int manchesPourGagner);
     void chargerBoutonsFin();
+    void chargerBoutonsRecords();
     void chargerBoutonsPause();
     void chargerBoutonsDemarrage();
     

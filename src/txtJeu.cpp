@@ -117,9 +117,19 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
         for (size_t i = 0; i < gagnant.size() && i < 40; i++) {
             win.print(static_cast<int>(i), 15, gagnant[i]);
         }
-        const char* legende = "C&=caisses B=bombes R=ramasses S=survie";
-        for (int i = 0; legende[i] && i < 40; ++i) {
-            win.print(i, 16, legende[i]);
+        const Records& records = jeu.getRecords();
+        const BilanDifficulte& facile = records.getBilan(DifficulteIA::FACILE);
+        const BilanDifficulte& normal = records.getBilan(DifficulteIA::NORMAL);
+        const BilanDifficulte& difficile =
+            records.getBilan(DifficulteIA::DIFFICILE);
+        const std::string resumeRecords = "REC F" + std::to_string(facile.victoires)
+            + "/" + std::to_string(facile.defaites) + " N"
+            + std::to_string(normal.victoires) + "/"
+            + std::to_string(normal.defaites) + " D"
+            + std::to_string(difficile.victoires) + "/"
+            + std::to_string(difficile.defaites);
+        for (size_t i = 0; i < resumeRecords.size() && i < 40; ++i) {
+            win.print(static_cast<int>(i), 16, resumeRecords[i]);
         }
         auto ecrireStatistiques = [&](const std::string& nom,
                                       const StatistiquesParticipant& stats,
@@ -137,8 +147,15 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
         ecrireStatistiques(
             moteur.getModeActuel() == 1 || moteur.getModeActuel() == 3 ? "IA" : "J2",
             jeu.getStatistiquesAdversaireMatch(), 18);
-        const char* aide = "Enter: rejouer, x: quitter";
-        for (int i = 0; aide[i] && i < 40; i++) win.print(i, 19, aide[i]);
+        const std::string resumeRecordsSuite = "S"
+            + std::to_string(records.getSerieActuelle()) + "/"
+            + std::to_string(records.getMeilleureSerie()) + " C"
+            + std::to_string(records.getTotalCaissesDetruites()) + " B"
+            + std::to_string(records.getTotalBombesPosees())
+            + " Enter=REV X=QUIT";
+        for (size_t i = 0; i < resumeRecordsSuite.size() && i < 40; ++i) {
+            win.print(static_cast<int>(i), 19, resumeRecordsSuite[i]);
+        }
     }
 
     win.draw();

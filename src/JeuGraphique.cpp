@@ -315,6 +315,40 @@ void JeuGraphique::dessinerLeMenu(const Jeu& jeu) {
         dessinerTexte("INVENTAIRE J1", 350, 150, {255, 215, 0, 255});
         dessinerTexte("INVENTAIRE J2", 1000, 150, {255, 215, 0, 255});
     }
+    if (menu.getEtatMenu() == 14) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 12, 16, 29, 215);
+        SDL_Rect panneau = {350, 215, 1000, 470};
+        SDL_RenderFillRect(renderer, &panneau);
+        SDL_SetRenderDrawColor(renderer, 120, 135, 165, 180);
+        SDL_RenderDrawRect(renderer, &panneau);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+        const Records& records = jeu.getRecords();
+        dessinerTexte("SOLO CONTRE IA : VICTOIRES / DEFAITES",
+                      520, 245, {255, 215, 0, 255});
+        auto dessinerBilan = [&](const char* nom, DifficulteIA difficulte,
+                                 int y) {
+            const BilanDifficulte& bilan = records.getBilan(difficulte);
+            const string ligne = string(nom) + " : "
+                + to_string(bilan.victoires) + " / "
+                + to_string(bilan.defaites);
+            dessinerTexte(ligne.c_str(), 600, y, {255, 255, 255, 255});
+        };
+        dessinerBilan("FACILE", DifficulteIA::FACILE, 305);
+        dessinerBilan("NORMAL", DifficulteIA::NORMAL, 360);
+        dessinerBilan("DIFFICILE", DifficulteIA::DIFFICILE, 415);
+        dessinerTexte(
+            ("SERIE ACTUELLE : " + to_string(records.getSerieActuelle())
+             + "    MEILLEURE SERIE : "
+             + to_string(records.getMeilleureSerie())).c_str(),
+            470, 500, {255, 255, 255, 255});
+        dessinerTexte(
+            ("CAISSES & : " + to_string(records.getTotalCaissesDetruites())
+             + "    BOMBES POSEES : "
+             + to_string(records.getTotalBombesPosees())).c_str(),
+            470, 570, {255, 255, 255, 255});
+    }
     if (menu.getEtatMenu() == 10 && !menu.getMessageParametres().empty()) {
         dessinerTexte(menu.getMessageParametres().c_str(), 500, 760, {255, 215, 0, 255});
     }

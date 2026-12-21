@@ -36,9 +36,11 @@ Jeu::Jeu() {
     actionToucheEnAttente = -1;
     sliderEnCours = -1;
     configuration.charger();
+    cheminFichierRecords = Records::CHEMIN_PAR_DEFAUT;
+    records.charger(cheminFichierRecords);
 }
 
-Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
+Jeu::Jeu(int mode, DifficulteIA difficulteIA, const std::string& cheminRecords) {
     etatJeu = 1; 
     timerFin = 0; 
     compteAReboursDebut = 0.0f;
@@ -54,6 +56,8 @@ Jeu::Jeu(int mode, DifficulteIA difficulteIA) {
     actionToucheEnAttente = -1;
     sliderEnCours = -1;
     configuration.charger();
+    cheminFichierRecords = cheminRecords;
+    records.charger(cheminFichierRecords);
     demarrerManche();
 }
 
@@ -61,6 +65,19 @@ void Jeu::sauvegarderConfiguration() {
     if (!configuration.sauvegarder()) {
         std::cerr << "Erreur : impossible d'enregistrer la configuration dans "
                   << Configuration::CHEMIN_PAR_DEFAUT << std::endl;
+    }
+}
+
+void Jeu::sauvegarderRecordsMatch(int gagnant) {
+    if (!records.enregistrerFinMatch(
+            modeActuel, difficulteIA, gagnant,
+            statistiquesJ1Match.caissesDetruites,
+            statistiquesJ1Match.bombesPosees)) {
+        return;
+    }
+    if (!records.sauvegarder(cheminFichierRecords)) {
+        std::cerr << "Erreur : impossible d'enregistrer les records dans "
+                  << cheminFichierRecords << std::endl;
     }
 }
 
@@ -200,6 +217,9 @@ void Jeu::update(const Evenement& ev) {
                     actionToucheEnAttente = -1;
                     messageParametres.clear();
                     menu.chargerBoutonsParametres(configuration);
+                }
+                else if (action == 6) {
+                    menu.chargerBoutonsRecords();
                 }
             }
 
@@ -387,6 +407,9 @@ void Jeu::update(const Evenement& ev) {
             }
             matchTermine = scoreMatch.estTermine();
             if (matchTermine) {
+                const int gagnantMatch =
+                    scoreMatch.victoiresJ1 >= manchesPourGagner ? 1 : 2;
+                sauvegarderRecordsMatch(gagnantMatch);
                 if (scoreMatch.victoiresJ1 >= manchesPourGagner) {
                     profil.ajouterCredits(1, 50);
                 } else if (modeActuel == 1 || modeActuel == 3) {

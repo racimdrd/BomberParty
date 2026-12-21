@@ -47,6 +47,7 @@ void Menu::chargerBoutonsPrincipal() {
     boutons.push_back({650, 450, 400, 50, "BOUTIQUE", 3, false});
     boutons.push_back({650, 550, 400, 50, "MON CASIER", 4, false});
     boutons.push_back({650, 650, 400, 50, "QUITTER LE JEU", -1, false});
+    boutons.push_back({1460, 735, 200, 45, "RECORDS", 6, false});
     boutons.push_back({1620, 30, 50, 50, "", 5, false});
     boutons.push_back({30, 30, 50, 50, "", 98, false}); 
 }
@@ -178,8 +179,15 @@ void Menu::chargerBoutonsFin() {
     etatMenu = 12;
     titreActuel = "- TERMINE -";
     boutons.clear();
-    boutons.push_back({650, 300, 400, 50, "REJOUER", 20, false});
+    boutons.push_back({650, 300, 400, 50, "REVANCHE", 20, false});
     boutons.push_back({650, 400, 400, 50, "RETOUR MENU PRINCIPAL", 21, false});
+}
+
+void Menu::chargerBoutonsRecords() {
+    etatMenu = 14;
+    titreActuel = "- RECORDS LOCAUX -";
+    boutons.clear();
+    boutons.push_back({30, 30, 50, 50, "", 99, false});
 }
 
 void Menu::chargerBoutonsPause() {

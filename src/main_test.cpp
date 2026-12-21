@@ -18,8 +18,13 @@
 #include "Rectangle.h"
 #include "ProfilJoueur.h"
 #include "Obstacle.h"
+#include "Records.h"
 
 using namespace std;
+
+const string CHEMIN_RECORDS_TEST = "/tmp/bomberparty_records_test.txt";
+const string CHEMIN_RECORDS_REVANCHE_TEST =
+    "/tmp/bomberparty_records_revanche_test.txt";
 
 void testVecteur2D() {
     cout << "Test de la classe Vecteur2D..." << endl;
@@ -141,7 +146,7 @@ void testIADeplacementContinu() {
 void testDifficultesIA() {
     cout << "Test des niveaux de difficulté de l'IA..." << endl;
 
-    Jeu jeuTerminal(1);
+    Jeu jeuTerminal(1, DifficulteIA::NORMAL, CHEMIN_RECORDS_TEST);
     assert(jeuTerminal.getDifficulteIA() == DifficulteIA::NORMAL);
     assert(jeuTerminal.getMoteur().getDifficulteIA() == DifficulteIA::NORMAL);
     IA* iaTerminal = nullptr;
@@ -481,14 +486,17 @@ void testErgonomieMenuParametres() {
     menu.setEtatMenu(0);
     menu.chargerBoutonsPrincipal();
     bool engrenagePresent = false;
+    bool recordsPresent = false;
     bool boutonParametresCentral = false;
     for (const Bouton& bouton : menu.getBoutons()) {
         engrenagePresent = engrenagePresent
             || (bouton.id == 5 && bouton.x > 1500 && bouton.y < 100);
+        recordsPresent = recordsPresent
+            || (bouton.id == 6 && bouton.texte == "RECORDS");
         boutonParametresCentral = boutonParametresCentral
             || bouton.texte == "PARAMETRES";
     }
-    assert(engrenagePresent && !boutonParametresCentral);
+    assert(engrenagePresent && recordsPresent && !boutonParametresCentral);
 
     Configuration configuration;
     menu.chargerBoutonsParametres(configuration);
@@ -535,6 +543,14 @@ void testErgonomieMenuParametres() {
 
     menu.chargerBoutonsFin();
     assert(menu.getEtatMenu() == 12);
+    bool boutonRevanche = false;
+    for (const Bouton& bouton : menu.getBoutons()) {
+        boutonRevanche = boutonRevanche
+            || (bouton.id == 20 && bouton.texte == "REVANCHE");
+    }
+    assert(boutonRevanche);
+    menu.chargerBoutonsRecords();
+    assert(menu.getEtatMenu() == 14);
     menu.chargerBoutonsPause();
     assert(menu.getEtatMenu() == 13);
     menu.chargerBoutonsPrincipal();
@@ -623,10 +639,71 @@ void testScoresBo3EtBo5() {
     assert(bo5.enregistrerManche(2));
     assert(bo5.victoiresJ1 == 1 && bo5.victoiresJ2 == 3);
 
-    Jeu jeuTerminal(1);
+    Jeu jeuTerminal(1, DifficulteIA::NORMAL, CHEMIN_RECORDS_TEST);
     assert(jeuTerminal.getNiveauActuel() == 1);
     assert(jeuTerminal.getManchesPourGagner() == 1);
     cout << "-> Les victoires sont comptees, les egalites ne marquent pas !" << endl;
+}
+
+void testRecordsPersistants() {
+    cout << "Test de sauvegarde, fallback et series des records..." << endl;
+    const string chemin = "/tmp/bomberparty_records_roundtrip.txt";
+    const string cheminInvalide = "/tmp/bomberparty_records_invalid.txt";
+    std::remove(chemin.c_str());
+    std::remove(cheminInvalide.c_str());
+
+    Records records;
+    assert(!records.charger(chemin));
+    assert(records.getMeilleureSerie() == 0);
+    assert(records.getTotalCaissesDetruites() == 0);
+
+    assert(records.enregistrerFinMatch(
+        1, DifficulteIA::FACILE, 1, 2, 3));
+    assert(records.enregistrerFinMatch(
+        1, DifficulteIA::NORMAL, 1, 1, 1));
+    assert(records.enregistrerFinMatch(
+        3, DifficulteIA::FACILE, 2, 4, 2));
+    assert(records.enregistrerFinMatch(
+        1, DifficulteIA::DIFFICILE, 1, 3, 5));
+    assert(!records.enregistrerFinMatch(
+        1, DifficulteIA::FACILE, 0, 100, 100));
+
+    assert(records.getBilan(DifficulteIA::FACILE).victoires == 1);
+    assert(records.getBilan(DifficulteIA::FACILE).defaites == 1);
+    assert(records.getBilan(DifficulteIA::NORMAL).victoires == 1);
+    assert(records.getBilan(DifficulteIA::DIFFICILE).victoires == 1);
+    assert(records.getMeilleureSerie() == 2);
+    assert(records.getSerieActuelle() == 1);
+    assert(records.getTotalCaissesDetruites() == 10);
+    assert(records.getTotalBombesPosees() == 11);
+    assert(records.sauvegarder(chemin));
+
+    Records recharge;
+    assert(recharge.charger(chemin));
+    assert(recharge.getBilan(DifficulteIA::FACILE).victoires == 1);
+    assert(recharge.getBilan(DifficulteIA::FACILE).defaites == 1);
+    assert(recharge.getBilan(DifficulteIA::NORMAL).victoires == 1);
+    assert(recharge.getBilan(DifficulteIA::DIFFICILE).victoires == 1);
+    assert(recharge.getMeilleureSerie() == 2);
+    assert(recharge.getSerieActuelle() == 1);
+    assert(recharge.getTotalCaissesDetruites() == 10);
+    assert(recharge.getTotalBombesPosees() == 11);
+
+    {
+        std::ofstream fichier(cheminInvalide);
+        fichier << "version 1\nfacile 0 -1\n";
+    }
+    Records fallback;
+    assert(!fallback.charger(cheminInvalide));
+    assert(fallback.getBilan(DifficulteIA::FACILE).victoires == 0);
+    assert(fallback.getMeilleureSerie() == 0);
+    assert(fallback.getSerieActuelle() == 0);
+    assert(fallback.getTotalCaissesDetruites() == 0);
+    assert(fallback.getTotalBombesPosees() == 0);
+
+    std::remove(chemin.c_str());
+    std::remove(cheminInvalide.c_str());
+    cout << "-> Records persistants, fallback zero et series verifies !" << endl;
 }
 
 void testEgaliteEtVictoireDeLIA() {
@@ -813,6 +890,7 @@ void testChronoAffichePendantMortSubite() {
 
 void testStatistiquesParticipantEtMatch() {
     cout << "Test des statistiques de match et de leur reinitialisation..." << endl;
+    std::remove(CHEMIN_RECORDS_TEST.c_str());
     MoteurJeu moteur;
     moteur.initialiserCarte(2);
     JoueurHumain* joueur1 = moteur.getJoueurPrincipal();
@@ -839,7 +917,7 @@ void testStatistiquesParticipantEtMatch() {
     assert(moteur.getStatistiquesJ1().bonusMalusRamasses == 0);
     assert(moteur.getStatistiquesJ1().tempsSurvie == 0.0f);
 
-    Jeu jeu(2);
+    Jeu jeu(2, DifficulteIA::NORMAL, CHEMIN_RECORDS_TEST);
     ev.reinitialiser();
     ev.deltaTime = 3.0f;
     jeu.update(ev);
@@ -879,12 +957,13 @@ void testStatistiquesParticipantEtMatch() {
     assert(jeu.getStatistiquesJ1Match().bonusMalusRamasses == 0);
     assert(jeu.getStatistiquesJ1Match().tempsSurvie == 0.0f);
     assert(jeu.getStatistiquesAdversaireMatch().bombesPosees == 0);
+    std::remove(CHEMIN_RECORDS_TEST.c_str());
     cout << "-> Compteurs, cumul du match et reset vérifiés !" << endl;
 }
 
 void testCompteAReboursDebutManche() {
     cout << "Test du compte a rebours de debut de manche..." << endl;
-    Jeu jeu(2);
+    Jeu jeu(2, DifficulteIA::NORMAL, CHEMIN_RECORDS_TEST);
     MoteurJeu& moteur = jeu.getMoteur();
     JoueurHumain* joueur = moteur.getJoueurPrincipal();
     assert(joueur);
@@ -941,9 +1020,80 @@ void testCompteAReboursDebutManche() {
     cout << "-> Mouvement, bombe et chrono bloques jusqu'a la fin du compte !" << endl;
 }
 
+void testRevancheReinitialiseMatch() {
+    cout << "Test de la revanche et de la reinitialisation complete..." << endl;
+    std::remove(CHEMIN_RECORDS_REVANCHE_TEST.c_str());
+    {
+        Jeu jeu(1, DifficulteIA::DIFFICILE, CHEMIN_RECORDS_REVANCHE_TEST);
+        assert(jeu.getNiveauActuel() == 1);
+        assert(jeu.getManchesPourGagner() == 1);
+        assert(jeu.getDifficulteIA() == DifficulteIA::DIFFICILE);
+
+        JoueurHumain* joueur = jeu.getMoteur().getJoueurPrincipal();
+        assert(joueur);
+        Evenement ev;
+        ev.deltaTime = 3.0f;
+        jeu.update(ev);
+
+        jeu.getMoteur().ajouterEntite(new Bonus(
+            Vecteur2D(joueur->getX(), joueur->getY()),
+            Vecteur2D(10.0f, 10.0f), 1));
+        ev.reinitialiser();
+        ev.deltaTime = 0.1f;
+        jeu.update(ev);
+        assert(jeu.getMoteur().getStatistiquesJ1().bonusMalusRamasses == 1);
+
+        joueur->detruire();
+        ev.deltaTime = 0.1f;
+        jeu.update(ev);
+        assert(jeu.getEtatJeu() == 2);
+        assert(jeu.estMatchTermine());
+        assert(jeu.getStatistiquesJ1Match().bonusMalusRamasses == 1);
+        assert(jeu.getRecords().getBilan(
+            DifficulteIA::DIFFICILE).defaites == 1);
+
+        ev.reinitialiser();
+        ev.deltaTime = 3.0f;
+        jeu.update(ev);
+        assert(jeu.getEtatJeu() == 3);
+        bool revanchePresente = false;
+        for (const Bouton& bouton : jeu.getMenu().getBoutons()) {
+            revanchePresente = revanchePresente
+                || (bouton.id == 20 && bouton.texte == "REVANCHE");
+        }
+        assert(revanchePresente);
+
+        ev.reinitialiser();
+        ev.clicSouris = true;
+        ev.sourisX = 750;
+        ev.sourisY = 325;
+        jeu.update(ev);
+        assert(jeu.getEtatJeu() == 1);
+        assert(jeu.getNiveauActuel() == 1);
+        assert(jeu.getManchesPourGagner() == 1);
+        assert(jeu.getDifficulteIA() == DifficulteIA::DIFFICILE);
+        assert(jeu.getScoreMatch().victoiresJ1 == 0);
+        assert(jeu.getScoreMatch().victoiresJ2 == 0);
+        assert(jeu.getScoreMatch().manchesJouees == 0);
+        assert(!jeu.estMatchTermine());
+        assert(jeu.getTempsCompteAReboursDebut() == 3.0f);
+        assert(std::fabs(jeu.getMoteur().getChronoManche()
+                         - MoteurJeu::DUREE_MANCHE) < 0.01f);
+        assert(!jeu.getMoteur().estMortSubiteActive());
+        assert(jeu.getMoteur().getNombreBlocsMortSubite() == 0);
+        assert(jeu.getStatistiquesJ1Match().bonusMalusRamasses == 0);
+        assert(jeu.getMoteur().getStatistiquesJ1().bonusMalusRamasses == 0);
+        assert(jeu.getRecords().getBilan(
+            DifficulteIA::DIFFICILE).defaites == 1);
+    }
+    std::remove(CHEMIN_RECORDS_REVANCHE_TEST.c_str());
+    cout << "-> Revanche conserve la configuration et reinitialise le match !" << endl;
+}
+
 void testTransitionApresMortEtFinDeManche() {
     cout << "Test des transitions apres mort, egalite et fin de manche..." << endl;
-    Jeu egalite(2);
+    std::remove(CHEMIN_RECORDS_TEST.c_str());
+    Jeu egalite(2, DifficulteIA::NORMAL, CHEMIN_RECORDS_TEST);
     JoueurHumain* joueur1 = egalite.getMoteur().getJoueurPrincipal();
     JoueurHumain* joueur2 = nullptr;
     const TableauDynamique& entitesEgalite =
@@ -987,7 +1137,7 @@ void testTransitionApresMortEtFinDeManche() {
     assert(!egalite.getMoteur().estMortSubiteActive());
     assert(egalite.getMoteur().getNombreBlocsMortSubite() == 0);
 
-    Jeu finDeMatch(2);
+    Jeu finDeMatch(2, DifficulteIA::NORMAL, CHEMIN_RECORDS_TEST);
     JoueurHumain* perdant = nullptr;
     const TableauDynamique& entitesFin =
         finDeMatch.getMoteur().getToutesLesEntites();
@@ -1011,6 +1161,7 @@ void testTransitionApresMortEtFinDeManche() {
     finDeMatch.update(ev);
     assert(finDeMatch.getEtatJeu() == 3);
     assert(finDeMatch.getMenu().getEtatMenu() != 11);
+    std::remove(CHEMIN_RECORDS_TEST.c_str());
 }
 
 int main() {
@@ -1034,6 +1185,7 @@ int main() {
     testErgonomieMenuParametres();
     testChargementDesCartesEtZonesDeSpawn();
     testScoresBo3EtBo5();
+    testRecordsPersistants();
     testEgaliteEtVictoireDeLIA();
     testBombeApresMortDuPoseur();
     testReactionEnChaineDesBombes();
@@ -1041,6 +1193,7 @@ int main() {
     testChronoAffichePendantMortSubite();
     testStatistiquesParticipantEtMatch();
     testCompteAReboursDebutManche();
+    testRevancheReinitialiseMatch();
     testTransitionApresMortEtFinDeManche();
     testProfilJoueur();
     

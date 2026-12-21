@@ -11,6 +11,7 @@
 #include "Menu.h" 
 #include "ProfilJoueur.h"
 #include "Configuration.h"
+#include "Records.h"
 #include <string>
 
 struct ScoreMatch {
@@ -66,11 +67,14 @@ private:
     bool modeTerminal;
     ProfilJoueur profil;    ///< Données persistantes (Skins, inventaire, crédits).
     Configuration configuration;
+    Records records;
+    std::string cheminFichierRecords;
     int actionToucheEnAttente;
     int sliderEnCours;
     std::string messageParametres;
 
     void sauvegarderConfiguration();
+    void sauvegarderRecordsMatch(int gagnant);
     void demarrerMatch();
     void demarrerManche();
 
@@ -85,7 +89,8 @@ public:
      * @param mode L'identifiant du mode de jeu à lancer.
      * @param difficulteIA Difficulté de l'IA (NORMAL par défaut).
      */
-    Jeu(int mode, DifficulteIA difficulteIA = DifficulteIA::NORMAL);
+    Jeu(int mode, DifficulteIA difficulteIA = DifficulteIA::NORMAL,
+        const std::string& cheminRecords = Records::CHEMIN_PAR_DEFAUT);
 
     /**
      * @brief Destructeur par défaut.
@@ -117,6 +122,7 @@ public:
         return statistiquesAdversaireMatch;
     }
     bool estMatchTermine() const { return matchTermine; }
+    const Records& getRecords() const { return records; }
     float getTempsCompteAReboursDebut() const { return compteAReboursDebut; }
     bool afficheIndicateurGo() const { return timerIndicateurGo > 0.0f; }
 

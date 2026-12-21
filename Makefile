@@ -15,7 +15,7 @@ OBJ_DIR = obj
 BIN_DIR = bin
 
 # Liste des fichiers communs
-FILES_COMMUN = Bombe.cpp Bonus.cpp Configuration.cpp Entite.cpp Evenement.cpp IA.cpp Jeu.cpp \
+FILES_COMMUN = Bombe.cpp Bonus.cpp Configuration.cpp Entite.cpp Evenement.cpp IA.cpp Jeu.cpp Records.cpp \
                JoueurHumain.cpp MoteurJeu.cpp Obstacle.cpp Personnage.cpp \
                Rectangle.cpp TableauDynamique.cpp Vecteur2D.cpp Menu.cpp \
                ProfilJoueur.cpp
