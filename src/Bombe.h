@@ -22,6 +22,7 @@ private:
     float timer;            ///< Temps restant en secondes avant l'explosion.
     int rayon;              ///< Portée de l'explosion en nombre de cases.
     int idPoseur;           ///< Identifiant du joueur, stable après sa suppression.
+    int idSpriteBombe;
     bool sonJoue = false;   ///< Sécurité pour garantir que le son d'explosion n'est joué qu'une fois.
     bool reactionChainee = false;
     bool explosionAnnulee = false;
@@ -42,8 +43,11 @@ public:
      * @param temps Temps initial avant explosion (en secondes).
      * @param r Rayon de l'explosion (en nombre de cases).
      * @param p Pointeur vers le JoueurHumain qui pose cette bombe.
+     * @param idProprietaire Identifiant explicite du poseur, notamment pour une IA.
+     * @param idSprite Identifiant du sprite de bombe conservé après suppression du poseur.
      */
-    Bombe(Vecteur2D position, Vecteur2D dimension, float temps, int r, JoueurHumain* p);
+    Bombe(Vecteur2D position, Vecteur2D dimension, float temps, int r,
+          JoueurHumain* p, int idProprietaire = -1, int idSprite = -1);
     
     /**
      * @brief Met à jour le chronomètre de la bombe à 60 images/s.
@@ -82,9 +86,10 @@ public:
     int getRayon() const { return rayon; }
 
     /**
-     * @brief Récupère l'identifiant du joueur qui a posé la bombe (0 pour l'IA).
+     * @brief Récupère l'identifiant stable du combattant qui a posé cette bombe.
      */
     int getIdProprietaire() const { return idPoseur; }
+    int getIdSpriteBombe() const { return idSpriteBombe; }
 
     /**
      * @brief Indique si la bombe bloque les déplacements (collision).

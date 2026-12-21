@@ -12,6 +12,8 @@
 #include "ProfilJoueur.h"
 #include "Configuration.h"
 #include "Records.h"
+#include <array>
+#include <cstddef>
 #include <string>
 
 struct ScoreMatch {
@@ -19,23 +21,49 @@ struct ScoreMatch {
     int victoiresJ1 = 0;
     int victoiresJ2 = 0;
     int manchesJouees = 0;
+    int nombreParticipants = 2;
+    std::array<int, 4> victoiresParticipants{};
 
-    void reinitialiser(int nombreRequis) {
+    void reinitialiser(int nombreRequis, int participants = 2) {
         manchesRequises = nombreRequis >= 1 && nombreRequis <= 3 ? nombreRequis : 1;
         victoiresJ1 = 0;
         victoiresJ2 = 0;
         manchesJouees = 0;
+        nombreParticipants = participants >= 2 && participants <= 4 ? participants : 2;
+        victoiresParticipants.fill(0);
     }
 
     bool enregistrerManche(int gagnant) {
         ++manchesJouees;
-        if (gagnant == 1) ++victoiresJ1;
-        else if (gagnant == 2) ++victoiresJ2;
+        if (gagnant >= 1 && gagnant <= 4) {
+            ++victoiresParticipants[static_cast<std::size_t>(gagnant - 1)];
+            if (gagnant == 1) victoiresJ1 = victoiresParticipants[0];
+            else if (gagnant == 2) victoiresJ2 = victoiresParticipants[1];
+        }
         return estTermine();
     }
 
     bool estTermine() const {
-        return victoiresJ1 >= manchesRequises || victoiresJ2 >= manchesRequises;
+        for (int i = 0; i < nombreParticipants; ++i) {
+            if (victoiresParticipants[static_cast<std::size_t>(i)] >= manchesRequises) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    int getVictoiresParticipant(int idParticipant) const {
+        return idParticipant >= 1 && idParticipant <= 4
+            ? victoiresParticipants[static_cast<std::size_t>(idParticipant - 1)] : 0;
+    }
+
+    int getVainqueur() const {
+        for (int i = 0; i < nombreParticipants; ++i) {
+            if (victoiresParticipants[static_cast<std::size_t>(i)] >= manchesRequises) {
+                return i + 1;
+            }
+        }
+        return 0;
     }
 };
 
@@ -59,10 +87,12 @@ private:
     int modeActuel;         ///< ID du mode de jeu en cours (ex: IA, 1v1, Local...).
     DifficulteIA difficulteIA;
     int niveauActuel;
+    int nombreIAActives = 1;
     int manchesPourGagner;
     ScoreMatch scoreMatch;
     StatistiquesParticipant statistiquesJ1Match;
     StatistiquesParticipant statistiquesAdversaireMatch;
+    std::array<StatistiquesParticipant, 4> statistiquesParticipantsMatch{};
     bool matchTermine;
     bool modeTerminal;
     ProfilJoueur profil;    ///< Données persistantes (Skins, inventaire, crédits).
@@ -90,7 +120,8 @@ public:
      * @param difficulteIA Difficulté de l'IA (NORMAL par défaut).
      */
     Jeu(int mode, DifficulteIA difficulteIA = DifficulteIA::NORMAL,
-        const std::string& cheminRecords = Records::CHEMIN_PAR_DEFAUT);
+        const std::string& cheminRecords = Records::CHEMIN_PAR_DEFAUT,
+        int nombreIAActives = 1);
 
     /**
      * @brief Destructeur par défaut.
@@ -114,12 +145,25 @@ public:
     DifficulteIA getDifficulteIA() const { return difficulteIA; }
     int getNiveauActuel() const { return niveauActuel; }
     int getManchesPourGagner() const { return manchesPourGagner; }
+    int getNombreIAActives() const { return nombreIAActives; }
+    int getNombreParticipants() const {
+        return (modeActuel == 1 || modeActuel == 3)
+            ? nombreIAActives + 1
+            : (modeActuel == 2 || modeActuel == 4 ? 2 : 0);
+    }
     const ScoreMatch& getScoreMatch() const { return scoreMatch; }
     const StatistiquesParticipant& getStatistiquesJ1Match() const {
         return statistiquesJ1Match;
     }
     const StatistiquesParticipant& getStatistiquesAdversaireMatch() const {
         return statistiquesAdversaireMatch;
+    }
+    const StatistiquesParticipant& getStatistiquesParticipantMatch(
+        int idParticipant) const {
+        static const StatistiquesParticipant statistiquesVides{};
+        return idParticipant >= 1 && idParticipant <= 4
+            ? statistiquesParticipantsMatch[static_cast<std::size_t>(idParticipant - 1)]
+            : statistiquesVides;
     }
     bool estMatchTermine() const { return matchTermine; }
     const Records& getRecords() const { return records; }

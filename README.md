@@ -79,6 +79,7 @@ Le but est de survivre en posant des bombes pour détruire les obstacles et éli
 * **Quitter** : Touche `X` ou fermeture de la fenêtre.
 * **Paramètres** : Le menu principal permet de régler séparément musique et effets sonores, leur volume, et les touches de chaque joueur. La configuration est enregistrée dans `data/sauvegardes/config.txt`.
 * **Cartes et formats** : Après le choix du thème, sélectionnez un niveau (`niveau1.txt` à `niveau3.txt`) et un format (`1 manche`, `Bo3` ou `Bo5`). Une égalité relance la manche sans modifier le score. Le mode terminal utilise le niveau 1 et une manche par défaut.
+* **Nombre d'IA** : En modes classique et avancé, choisissez `1 IA` (duel), `2 IA` (3 combattants) ou `3 IA` (4 combattants). Toutes les IA utilisent la difficulté sélectionnée; le dernier survivant gagne la manche et une élimination simultanée la fait rejouer.
 
 ---
 
@@ -86,7 +87,7 @@ Le but est de survivre en posant des bombes pour détruire les obstacles et éli
 
 * **Architecture MVC** : Séparation stricte entre la logique (`MoteurJeu`), les données (`Entite`) et l'affichage (`JeuGraphique`).
 * **Moteur Physique** : Gestion des collisions rectangulaires (Hitboxes) et des déplacements fluides entre les obstacles.
-* **Système d'IA (A*)** : Intelligence Artificielle capable de traquer le joueur via le chemin le plus court et d'esquiver les explosions de bombes.
+* **Système d'IA (A*)** : Intelligence Artificielle capable de traquer un adversaire via le chemin le plus court et d'esquiver les explosions de bombes.
 * **Menus Interactifs** : Navigation complète à la souris entre le menu principal, la boutique et l'écran de fin.
 * **Boutique & Persistance** : Achat de cosmétiques avec des crédits gagnés en jeu. Sauvegarde et chargement automatique du profil via des fichiers textes.
 * **Gestion Audio (SDL_mixer)** : Musiques d'ambiance et bruitages réactifs aux actions du joueur (explosions, clics, achats).

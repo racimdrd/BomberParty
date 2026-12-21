@@ -44,10 +44,11 @@ bool IA::estBonusBenefique(int type) {
 }
 
 IA::IA(Vecteur2D position, Vecteur2D dimension, float vit, MoteurJeu* moteur,
-       DifficulteIA difficulte)
+       DifficulteIA difficulte, int idParticipant)
     : Personnage(position, dimension, vit),
       difficulte(difficulte),
-      parametres(parametresPour(difficulte)) {
+      parametres(parametresPour(difficulte)),
+      idParticipant(idParticipant) {
     leMoteur = moteur;
     dernierTemps = chrono::steady_clock::now();
     decisionInitialisee = false;
@@ -89,7 +90,8 @@ bool IA::aBombeActive() const {
     const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
     for (int i = 0; i < toutes.getTaille(); i++) {
         if (Bombe* bombe = dynamic_cast<Bombe*>(toutes.getElement(i))) {
-            if (!bombe->estDetruit() && bombe->getIdProprietaire() == 0) return true;
+            if (!bombe->estDetruit()
+                && bombe->getIdProprietaire() == idParticipant) return true;
         }
     }
     return false;
@@ -456,7 +458,7 @@ bool IA::tenterSurvie(Bombe* danger, const vector<vector<int>>& G) {
     return true;
 }
 
-void IA::chasserCible(JoueurHumain* cible, const vector<vector<int>>& G) {
+void IA::chasserCible(Personnage* cible, const vector<vector<int>>& G) {
     float d = dist(cible->getX() + 5.0f, cible->getY() + 5.0f,
                    pos.x + dim.x / 2.0f, pos.y + dim.y / 2.0f);
     bool poserBombe = false;
@@ -534,7 +536,8 @@ bool IA::poserBombeEtFuir(const vector<vector<int>>& G) {
 
     Vecteur2D positionBombe(positionX, positionY);
     Bombe* bombe = new Bombe(positionBombe, Vecteur2D(10, 10),
-                             getTempsExplosion(), getPorteeBombe(), nullptr);
+                             getTempsExplosion(), getPorteeBombe(), nullptr,
+                             idParticipant, getIdentifiantBombe());
     leMoteur->ajouterEntite(bombe);
     historiquePositions.clear();
     if (difficulte == DifficulteIA::DIFFICILE) {
@@ -655,15 +658,29 @@ void IA::calculerDecision() {
     if (parametres.collecteBonus && tenterCollecteBonus()) return;
     if (difficulte == DifficulteIA::DIFFICILE && destinationActive) return;
 
-    JoueurHumain* cible = nullptr;
+    Personnage* cible = nullptr;
     const TableauDynamique& toutes = leMoteur->getToutesLesEntites();
-    
-    for (int i=0; i<toutes.getTaille(); i++) {
-        if (JoueurHumain* j = dynamic_cast<JoueurHumain*>(toutes.getElement(i))) {
-            if (!j->estDetruit()) { 
-                cible = j; 
-                break; 
+
+    if (leMoteur->getNombreIAActives() > 1) {
+        float distanceMinimale = numeric_limits<float>::max();
+        for (int i = 0; i < toutes.getTaille(); i++) {
+            Personnage* autre = dynamic_cast<Personnage*>(toutes.getElement(i));
+            if (!autre || autre == this || autre->estDetruit()
+                || !autre->getEstVivant()) {
+                continue;
             }
+            float distance = dist(
+                autre->getX() + 5.0f,
+                autre->getY() + 5.0f,
+                pos.x + dim.x / 2.0f, pos.y + dim.y / 2.0f);
+            if (distance < distanceMinimale) {
+                distanceMinimale = distance;
+                cible = autre;
+            }
+        }
+    } else if (JoueurHumain* joueur = leMoteur->getJoueurPrincipal()) {
+        if (!joueur->estDetruit() && joueur->getEstVivant()) {
+            cible = joueur;
         }
     }
 

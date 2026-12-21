@@ -573,7 +573,6 @@ void JeuGraphique::dessinerUnBonus(Bonus* b, int px, int py) {
 
 void JeuGraphique::dessinerUneBombe(Bombe* b, const Jeu& jeu, int px, int py) {
     int idProprio = b->getIdProprietaire();
-    if (idProprio < 1 || idProprio > 2) idProprio = 1;
     const float tempsRestant = b->getTimer();
     
     // Déclenchement de l'effet visuel d'explosion
@@ -592,11 +591,16 @@ void JeuGraphique::dessinerUneBombe(Bombe* b, const Jeu& jeu, int px, int py) {
             declencherTremblement(1 + porteeMax);
         }
         
-        int idExplo = jeu.getProfil().getExploEquipe(idProprio);
+        int idExplo = idProprio == 1
+            ? jeu.getProfil().getExploEquipe(1)
+            : (idProprio == 2 && jeu.getMoteur().getNombreIAActives() == 0
+                ? jeu.getProfil().getExploEquipe(2)
+                : b->getIdSpriteBombe());
+        idExplo = std::clamp(idExplo, 0, 11);
         dessinerExplosion(b, jeu.getMoteur(), textures["explosion_" + to_string(idExplo)]); 
     }
     else {
-        int idBombe = jeu.getProfil().getBombeEquipe(idProprio);
+        int idBombe = std::clamp(b->getIdSpriteBombe(), 0, 11);
         float tempsInitial = 3.0f;
         float ratio = 1.0f - (tempsRestant / tempsInitial);
         int frameIndex = std::clamp(static_cast<int>(ratio * 15.0f), 0, 15);
@@ -606,8 +610,7 @@ void JeuGraphique::dessinerUneBombe(Bombe* b, const Jeu& jeu, int px, int py) {
     }
 }
 void JeuGraphique::dessinerUnJoueur(JoueurHumain* jh, const Jeu& jeu, int& idHUD, int px, int py) {
-    int idJ = (idHUD == 1) ? 1 : 2;
-    SDL_Texture* tex = textures["joueur_" + to_string(jeu.getProfil().getSkinEquipe(idJ))];
+    SDL_Texture* tex = textures["joueur_" + to_string(jh->getIdentifiantSkin())];
 
     int ligne = 1; 
     if (jh->getRegard() == 1) ligne = 0;      
@@ -688,42 +691,71 @@ void JeuGraphique::dessinerLeJeu(const Jeu& jeu) {
         // Rendu du personnage non-joueur (IA)
         // ==========================================
         else if (IA* ia = dynamic_cast<IA*>(e)) {
-            string themeActuel = jeu.getMenu().getThemeActuel(); 
-            string cleTexIA = "ia_" + themeActuel; 
+            const string cleSkin = "joueur_" + to_string(ia->getIdentifiantSkin());
+            SDL_Texture* textureIA = textures.count(cleSkin) ? textures[cleSkin] : nullptr;
+            int ligne = 1;
+            const int direction = ia->getDirectionAnimation();
+            if (direction == 3) ligne = 0;
+            else if (direction == 2) ligne = 2;
+            else if (direction == 1) ligne = 3;
 
-            if (textures.count(cleTexIA) && textures[cleTexIA] != nullptr) {
-                
-                int dirIA = ia->getDirectionAnimation(); // Mapping des directions spatiales
-                int ligne = 1; // Ligne d'animation par défaut
-                
-                // Extraction de la frame cible selon le vecteur direction
-                if (dirIA == 3) ligne = 0;      
-                else if (dirIA == 0) ligne = 1; 
-                else if (dirIA == 2) ligne = 2; 
-                else if (dirIA == 1) ligne = 3; 
-
-                // Rendu de l'animation par découpage de la spritesheet
+            if (textureIA) {
                 dessinerSpritePersonnageAnime(
-                    textures[cleTexIA], *ia, px, py, 55, 55, 4, 4,
+                    textureIA, *ia, px, py, 55, 55, 4, 4,
                     ia->getFrameAnimation(), ligne);
-            } else {
-                // Fallback : Rendu de sécurité sans animation
-                dessinerSprite(textures["ennemi"], px, py, 55, 55, 255, 255, 255);
+            } else if (textures["ennemi"]) {
+                static const SDL_Color teintesIA[] = {
+                    {255, 115, 115, 255}, {115, 210, 255, 255},
+                    {180, 130, 255, 255}
+                };
+                const SDL_Color teinte = teintesIA[
+                    static_cast<std::size_t>((ia->getIdParticipant() - 2) % 3)];
+                SDL_SetTextureColorMod(
+                    textures["ennemi"], teinte.r, teinte.g, teinte.b);
+                dessinerSprite(
+                    textures["ennemi"], px, py, 55, 55,
+                    teinte.r, teinte.g, teinte.b);
+                SDL_SetTextureColorMod(textures["ennemi"], 255, 255, 255);
             }
         }
 
         int mancheAffichee = jeu.getScoreMatch().manchesJouees
             + (jeu.getEtatJeu() == 2 || jeu.getEtatJeu() == 3 ? 0 : 1);
-        string adversaire = (jeu.getMoteur().getModeActuel() == 1
-                             || jeu.getMoteur().getModeActuel() == 3) ? "IA" : "J2";
-        string resumeMatch = nomFormatMatch(jeu.getManchesPourGagner())
-            + "  J1 " + to_string(jeu.getScoreMatch().victoiresJ1)
-            + " - " + to_string(jeu.getScoreMatch().victoiresJ2) + " " + adversaire
-            + "  MANCHE " + to_string(mancheAffichee);
-        dessinerTexte(resumeMatch.c_str(), 600, 25, {255, 255, 255, 255});
+        if (jeu.getMoteur().getNombreIAActives() > 1) {
+            string resumeMatch = nomFormatMatch(jeu.getManchesPourGagner())
+                + "  " + to_string(jeu.getMoteur().getNombreParticipants())
+                + " COMBATTANTS  MANCHE " + to_string(mancheAffichee);
+            dessinerTexte(resumeMatch.c_str(), 600, 25, {255, 255, 255, 255});
+        } else {
+            string adversaire = (jeu.getMoteur().getModeActuel() == 1
+                                 || jeu.getMoteur().getModeActuel() == 3) ? "IA" : "J2";
+            string resumeMatch = nomFormatMatch(jeu.getManchesPourGagner())
+                + "  J1 " + to_string(jeu.getScoreMatch().victoiresJ1)
+                + " - " + to_string(jeu.getScoreMatch().victoiresJ2) + " " + adversaire
+                + "  MANCHE " + to_string(mancheAffichee);
+            dessinerTexte(resumeMatch.c_str(), 600, 25, {255, 255, 255, 255});
+        }
     }
 
     const MoteurJeu& moteur = jeu.getMoteur();
+    if (moteur.getNombreIAActives() > 1) {
+        dessinerTexte("COMBATTANTS", 1490, 25, {255, 215, 0, 255});
+        const int nombreParticipants = moteur.getNombreParticipants();
+        const int intervalle = 700 / nombreParticipants;
+        for (int id = 1; id <= nombreParticipants; ++id) {
+            const string nom = id == 1 ? "J1" : "IA " + to_string(id - 1);
+            const bool vivant = moteur.estParticipantVivant(id);
+            const int y = 65 + (id - 1) * intervalle;
+            dessinerTexte(nom.c_str(), 1490, y, {255, 255, 255, 255});
+            dessinerTexte(vivant ? "VIVANT" : "ELIMINE", 1490, y + 35,
+                          vivant ? SDL_Color{90, 230, 120, 255}
+                                 : SDL_Color{210, 100, 100, 255});
+            const string score = "Manches: "
+                + to_string(jeu.getScoreMatch().getVictoiresParticipant(id));
+            dessinerTexte(score.c_str(), 1490, y + 70, {230, 230, 240, 255});
+        }
+    }
+
     int secondesChrono = moteur.getSecondesChronoAffiche();
     string texteChrono;
     if (moteur.estMortSubiteActive() && moteur.getChronoManche() <= 0.0f) {
@@ -860,8 +892,13 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
         else if (etatJeu == 2 && etatAudioActuel != 2) {
             Mix_HaltMusic();
             int res = jeu.getResultatPartie();
-            if (res == 2 && sonDefaite) Mix_PlayChannel(-1, sonDefaite, 0);
-            else if ((res >= 1 && res <= 4) && res != 2 && sonVictoire) Mix_PlayChannel(-1, sonVictoire, 0);
+            if (jeu.getMoteur().getNombreIAActives() > 1) {
+                Mix_Chunk* son = res == 1 ? sonVictoire : sonDefaite;
+                if (son) Mix_PlayChannel(-1, son, 0);
+            } else if (res == 2 && sonDefaite) Mix_PlayChannel(-1, sonDefaite, 0);
+            else if ((res >= 1 && res <= 4) && res != 2 && sonVictoire) {
+                Mix_PlayChannel(-1, sonVictoire, 0);
+            }
             etatAudioActuel = 2;
         }
         else if ((etatJeu == 0 || etatJeu == 3) && etatAudioActuel != 0) {
@@ -911,7 +948,15 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
             if (etatJeu == 2) {
                 int res = jeu.getResultatPartie();
                 string resultatManche;
-                if (res == 1 || res == 3) resultatManche = "JOUEUR 1 REMPORTE LA MANCHE";
+                if (jeu.getMoteur().getNombreIAActives() > 1) {
+                    if (res == 5) {
+                        resultatManche = "DOUBLE KO - MANCHE REJOUEE";
+                    } else {
+                        const string gagnant = res == 1 ? "JOUEUR 1"
+                            : "IA " + to_string(res - 1);
+                        resultatManche = gagnant + " REMPORTE LA MANCHE";
+                    }
+                } else if (res == 1 || res == 3) resultatManche = "JOUEUR 1 REMPORTE LA MANCHE";
                 else if (res == 4) resultatManche = "JOUEUR 2 REMPORTE LA MANCHE";
                 else if ((jeu.getMoteur().getModeActuel() == 1
                           || jeu.getMoteur().getModeActuel() == 3) && res == 2) {
@@ -921,22 +966,39 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
                 }
                 dessinerTexte(resultatManche.c_str(), 470, 280, {255, 255, 255, 255});
 
-                string adversaire = (jeu.getMoteur().getModeActuel() == 1
-                                     || jeu.getMoteur().getModeActuel() == 3)
-                    ? "IA" : "J2";
-                string score = "SCORE J1-" + adversaire + " : "
-                    + to_string(jeu.getScoreMatch().victoiresJ1) + " - "
-                    + to_string(jeu.getScoreMatch().victoiresJ2);
-                dessinerTexte(score.c_str(), 650, 350, {255, 215, 0, 255});
-                dessinerTexte(
-                    jeu.estMatchTermine() ? "MATCH TERMINE" : "MANCHE SUIVANTE",
-                    700, 420, {255, 255, 255, 255});
+                if (jeu.getMoteur().getNombreIAActives() > 1) {
+                    for (int id = 1; id <= jeu.getMoteur().getNombreParticipants(); ++id) {
+                        const string nom = id == 1 ? "J1" : "IA " + to_string(id - 1);
+                        const string score = nom + " : "
+                            + to_string(jeu.getScoreMatch().getVictoiresParticipant(id));
+                        dessinerTexte(score.c_str(), 760, 340 + (id - 1) * 42,
+                                      {255, 215, 0, 255});
+                    }
+                    dessinerTexte(
+                        jeu.estMatchTermine() ? "MATCH TERMINE" : "MANCHE SUIVANTE",
+                        700, 530, {255, 255, 255, 255});
+                } else {
+                    string adversaire = (jeu.getMoteur().getModeActuel() == 1
+                                         || jeu.getMoteur().getModeActuel() == 3)
+                        ? "IA" : "J2";
+                    string score = "SCORE J1-" + adversaire + " : "
+                        + to_string(jeu.getScoreMatch().victoiresJ1) + " - "
+                        + to_string(jeu.getScoreMatch().victoiresJ2);
+                    dessinerTexte(score.c_str(), 650, 350, {255, 215, 0, 255});
+                    dessinerTexte(
+                        jeu.estMatchTermine() ? "MATCH TERMINE" : "MANCHE SUIVANTE",
+                        700, 420, {255, 255, 255, 255});
+                }
             } 
             else if (etatJeu == 3 || etatJeu == 4) {
                 dessinerLeMenu(jeu);
                 if (etatJeu == 3) {
                     string vainqueur;
-                    if (jeu.getScoreMatch().victoiresJ1 >= jeu.getManchesPourGagner()) {
+                    if (jeu.getMoteur().getNombreIAActives() > 1) {
+                        const int gagnant = jeu.getScoreMatch().getVainqueur();
+                        vainqueur = gagnant == 1 ? "JOUEUR 1"
+                            : "IA " + to_string(gagnant - 1);
+                    } else if (jeu.getScoreMatch().victoiresJ1 >= jeu.getManchesPourGagner()) {
                         vainqueur = "JOUEUR 1";
                     } else if (jeu.getMoteur().getModeActuel() == 1
                                || jeu.getMoteur().getModeActuel() == 3) {
@@ -944,9 +1006,12 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
                     } else {
                         vainqueur = "JOUEUR 2";
                     }
-                    string scoreFinal = "MATCH TERMINE - " + vainqueur + " : "
-                        + to_string(jeu.getScoreMatch().victoiresJ1) + " - "
-                        + to_string(jeu.getScoreMatch().victoiresJ2);
+                    string scoreFinal = "MATCH TERMINE - " + vainqueur;
+                    if (jeu.getMoteur().getNombreIAActives() <= 1) {
+                        scoreFinal += " : "
+                            + to_string(jeu.getScoreMatch().victoiresJ1) + " - "
+                            + to_string(jeu.getScoreMatch().victoiresJ2);
+                    }
                     dessinerTexte(scoreFinal.c_str(), 500, 225, {255, 215, 0, 255});
 
                     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -955,33 +1020,59 @@ void JeuGraphique::dessiner(const Jeu& jeu) {
                     SDL_RenderFillRect(renderer, &panneauStats);
                     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
-                    const StatistiquesParticipant& statsJ1 =
-                        jeu.getStatistiquesJ1Match();
-                    const StatistiquesParticipant& statsAdversaire =
-                        jeu.getStatistiquesAdversaireMatch();
-                    string adversaireStats =
-                        (jeu.getMoteur().getModeActuel() == 1
-                         || jeu.getMoteur().getModeActuel() == 3) ? "IA" : "JOUEUR 2";
-                    dessinerTexte("STATISTIQUES DU MATCH", 650, 505,
-                                  {255, 215, 0, 255});
-                    auto dessinerStatistiques = [&](const string& nom,
-                                                    const StatistiquesParticipant& stats,
-                                                    int y) {
-                        string ligne1 = nom + "  Caisses &: "
-                            + to_string(stats.caissesDetruites)
-                            + "  Bombes: " + to_string(stats.bombesPosees);
-                        string ligne2 = "Bonus/malus: "
-                            + to_string(stats.bonusMalusRamasses)
-                            + "  Survie: "
-                            + to_string(static_cast<int>(std::lround(stats.tempsSurvie)))
-                            + " s";
-                        dessinerTexte(ligne1.c_str(), 450, y,
-                                      {255, 255, 255, 255});
-                        dessinerTexte(ligne2.c_str(), 500, y + 35,
-                                      {220, 220, 230, 255});
-                    };
-                    dessinerStatistiques("JOUEUR 1", statsJ1, 545);
-                    dessinerStatistiques(adversaireStats, statsAdversaire, 645);
+                    if (jeu.getMoteur().getNombreIAActives() > 1) {
+                        dessinerTexte("SCORE DES COMBATTANTS", 650, 505,
+                                      {255, 215, 0, 255});
+                        const int nombreParticipants = jeu.getMoteur().getNombreParticipants();
+                        const int intervalle = 230 / nombreParticipants;
+                        for (int id = 1; id <= nombreParticipants; ++id) {
+                            const string nom = id == 1 ? "J1"
+                                : "IA " + to_string(id - 1);
+                            const StatistiquesParticipant& stats =
+                                jeu.getStatistiquesParticipantMatch(id);
+                            const string ligne = nom
+                                + (jeu.getMoteur().estParticipantVivant(id)
+                                    ? " VIVANT" : " ELIMINE")
+                                + " M:" + to_string(jeu.getScoreMatch()
+                                                        .getVictoiresParticipant(id))
+                                + " C:" + to_string(stats.caissesDetruites)
+                                + " B:" + to_string(stats.bombesPosees)
+                                + " R:" + to_string(stats.bonusMalusRamasses)
+                                + " S:" + to_string(static_cast<int>(
+                                    std::lround(stats.tempsSurvie))) + "s";
+                            dessinerTexte(ligne.c_str(), 430,
+                                          540 + (id - 1) * intervalle,
+                                          {255, 255, 255, 255});
+                        }
+                    } else {
+                        const StatistiquesParticipant& statsJ1 =
+                            jeu.getStatistiquesJ1Match();
+                        const StatistiquesParticipant& statsAdversaire =
+                            jeu.getStatistiquesAdversaireMatch();
+                        string adversaireStats =
+                            (jeu.getMoteur().getModeActuel() == 1
+                             || jeu.getMoteur().getModeActuel() == 3) ? "IA" : "JOUEUR 2";
+                        dessinerTexte("STATISTIQUES DU MATCH", 650, 505,
+                                      {255, 215, 0, 255});
+                        auto dessinerStatistiques = [&](const string& nom,
+                                                        const StatistiquesParticipant& stats,
+                                                        int y) {
+                            string ligne1 = nom + "  Caisses &: "
+                                + to_string(stats.caissesDetruites)
+                                + "  Bombes: " + to_string(stats.bombesPosees);
+                            string ligne2 = "Bonus/malus: "
+                                + to_string(stats.bonusMalusRamasses)
+                                + "  Survie: "
+                                + to_string(static_cast<int>(std::lround(stats.tempsSurvie)))
+                                + " s";
+                            dessinerTexte(ligne1.c_str(), 450, y,
+                                          {255, 255, 255, 255});
+                            dessinerTexte(ligne2.c_str(), 500, y + 35,
+                                          {220, 220, 230, 255});
+                        };
+                        dessinerStatistiques("JOUEUR 1", statsJ1, 545);
+                        dessinerStatistiques(adversaireStats, statsAdversaire, 645);
+                    }
                 }
             }
         }

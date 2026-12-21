@@ -36,6 +36,9 @@ MoteurJeu::MoteurJeu() {
     blocsMortSubiteCrees = 0;
     statistiquesJ1 = {};
     statistiquesAdversaire = {};
+    statistiquesIA = {};
+    modeActuel = 1;
+    nombreIAActives = 1;
     srand(time(NULL)); 
 }
 
@@ -43,13 +46,20 @@ MoteurJeu::~MoteurJeu() {
     toutesLesEntites.viderEtDetruire(); 
 }
 
-void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte, int niveau) {
+void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte, int niveau,
+                                 int nombreIA) {
     // Libération des ressources mémoire et réinitialisation
     toutesLesEntites.viderEtDetruire();
     joueurPrincipal = nullptr;
     joueurSecondaire = nullptr;
     
+    if (mode == 5) {
+        mode = 1;
+        nombreIA = 3;
+    }
     modeActuel = mode;
+    nombreIAActives = (modeActuel == 1 || modeActuel == 3)
+        ? clamp(nombreIA, 1, 3) : 0;
     difficulteIA = difficulte;
     if (niveau < 1 || niveau > 3) {
         cerr << "Niveau invalide (" << niveau << "), chargement de niveau1.txt." << endl;
@@ -64,11 +74,13 @@ void MoteurJeu::initialiserCarte(int mode, DifficulteIA difficulte, int niveau) 
     blocsMortSubiteCrees = 0;
     statistiquesJ1 = {};
     statistiquesAdversaire = {};
+    statistiquesIA = {};
     initialiserSpiraleMortSubite();
 
     // Instanciation du nouvel environnement de jeu
-    genererActeurs(modeActuel, difficulteIA);
+    genererActeurs(modeActuel, difficulteIA, nombreIAActives);
     genererGrille();            
+    configurerVisuels(0, 0);
 }
 
 void MoteurJeu::update(const Evenement& ev) {
@@ -171,7 +183,29 @@ void MoteurJeu::faireTomberBloc(int caseX, int caseY) {
 }
 
 StatistiquesParticipant& MoteurJeu::statistiquesPourParticipant(int idParticipant) {
-    return idParticipant == 1 ? statistiquesJ1 : statistiquesAdversaire;
+    if (idParticipant == 1) return statistiquesJ1;
+    if (idParticipant >= 2 && idParticipant <= 4) {
+        return statistiquesIA[static_cast<std::size_t>(idParticipant - 2)];
+    }
+    return statistiquesAdversaire;
+}
+
+void MoteurJeu::actualiserStatistique(
+    int idParticipant, int StatistiquesParticipant::*membre, int increment) {
+    statistiquesPourParticipant(idParticipant).*membre += increment;
+    if (idParticipant >= 2 && idParticipant <= 4) {
+        statistiquesAdversaire.*membre += increment;
+    }
+}
+
+const StatistiquesParticipant& MoteurJeu::getStatistiquesParticipant(
+    int idParticipant) const {
+    static const StatistiquesParticipant statistiquesVides{};
+    if (idParticipant == 1) return statistiquesJ1;
+    if (idParticipant >= 2 && idParticipant <= 4) {
+        return statistiquesIA[static_cast<std::size_t>(idParticipant - 2)];
+    }
+    return statistiquesVides;
 }
 
 void MoteurJeu::enregistrerTempsSurvie(float deltaTime) {
@@ -184,8 +218,13 @@ void MoteurJeu::enregistrerTempsSurvie(float deltaTime) {
         int idParticipant = 0;
         if (JoueurHumain* joueur = dynamic_cast<JoueurHumain*>(personnage)) {
             idParticipant = joueur->getIdJoueur();
+        } else if (IA* ia = dynamic_cast<IA*>(personnage)) {
+            idParticipant = ia->getIdParticipant();
         }
         statistiquesPourParticipant(idParticipant).tempsSurvie += dt;
+        if (idParticipant >= 2 && idParticipant <= 4) {
+            statistiquesAdversaire.tempsSurvie += dt;
+        }
     }
 }
 
@@ -229,17 +268,72 @@ void MoteurJeu::genererGrille() {
     }
 }
 
-void MoteurJeu::genererActeurs(int modeJeu, DifficulteIA difficulte) {
+void MoteurJeu::genererActeurs(int modeJeu, DifficulteIA difficulte, int nombreIA) {
     joueurPrincipal = new JoueurHumain(Vecteur2D(10.0f, 10.0f), Vecteur2D(10.0f, 10.0f), VITESSE_PERSONNAGE, 1);
     ajouterEntite(joueurPrincipal);
     
     if (modeJeu == 1 || modeJeu == 3) {
-        ajouterEntite(new IA(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f),
-                             VITESSE_PERSONNAGE, this, difficulte));
-    } 
+        static const Vecteur2D spawnsIA[] = {
+            {230.0f, 100.0f}, {230.0f, 10.0f}, {10.0f, 100.0f}
+        };
+        for (int i = 0; i < nombreIA; ++i) {
+            ajouterEntite(new IA(spawnsIA[i], Vecteur2D(10.0f, 10.0f),
+                                 VITESSE_PERSONNAGE, this, difficulte, i + 2));
+        }
+    }
     else if (modeJeu == 2 || modeJeu == 4) {
         joueurSecondaire = new JoueurHumain(Vecteur2D(230.0f, 100.0f), Vecteur2D(10.0f, 10.0f), VITESSE_PERSONNAGE, 2);
         ajouterEntite(joueurSecondaire);
+    }
+}
+
+void MoteurJeu::configurerVisuels(int skinJ1, int bombeJ1,
+                                  int skinJ2, int bombeJ2) {
+    const int skins = 6;
+    const int bombes = 12;
+    skinJ1 = clamp(skinJ1, 0, skins - 1);
+    bombeJ1 = clamp(bombeJ1, 0, bombes - 1);
+    skinJ2 = clamp(skinJ2, 0, skins - 1);
+    bombeJ2 = clamp(bombeJ2, 0, bombes - 1);
+
+    if (joueurPrincipal) {
+        joueurPrincipal->definirIdentifiantsVisuels(skinJ1, bombeJ1);
+    }
+    if (joueurSecondaire) {
+        joueurSecondaire->definirIdentifiantsVisuels(skinJ2, bombeJ2);
+    }
+
+    std::array<bool, 6> skinsUtilises{};
+    std::array<bool, 12> bombesUtilisees{};
+    skinsUtilises[static_cast<std::size_t>(skinJ1)] = true;
+    bombesUtilisees[static_cast<std::size_t>(bombeJ1)] = true;
+    if (joueurSecondaire) {
+        skinsUtilises[static_cast<std::size_t>(skinJ2)] = true;
+        bombesUtilisees[static_cast<std::size_t>(bombeJ2)] = true;
+    }
+
+    int prochainSkin = 0;
+    int prochaineBombe = 0;
+    for (int i = 0; i < toutesLesEntites.getTaille(); ++i) {
+        IA* ia = dynamic_cast<IA*>(toutesLesEntites.getElement(i));
+        if (!ia) continue;
+
+        while (prochainSkin < skins
+               && skinsUtilises[static_cast<std::size_t>(prochainSkin)]) {
+            ++prochainSkin;
+        }
+        while (prochaineBombe < bombes
+               && bombesUtilisees[static_cast<std::size_t>(prochaineBombe)]) {
+            ++prochaineBombe;
+        }
+        if (prochainSkin >= skins || prochaineBombe >= bombes) {
+            std::cerr << "Erreur : variantes visuelles insuffisantes pour les combattants."
+                      << std::endl;
+            return;
+        }
+        ia->definirIdentifiantsVisuels(prochainSkin, prochaineBombe);
+        skinsUtilises[static_cast<std::size_t>(prochainSkin)] = true;
+        bombesUtilisees[static_cast<std::size_t>(prochaineBombe)] = true;
     }
 }
 
@@ -391,8 +485,11 @@ void MoteurJeu::gererRamassageBonus() {
                     int idParticipant = 0;
                     if (JoueurHumain* joueur = dynamic_cast<JoueurHumain*>(personnage)) {
                         idParticipant = joueur->getIdJoueur();
+                    } else if (IA* ia = dynamic_cast<IA*>(personnage)) {
+                        idParticipant = ia->getIdParticipant();
                     }
-                    ++statistiquesPourParticipant(idParticipant).bonusMalusRamasses;
+                    actualiserStatistique(
+                        idParticipant, &StatistiquesParticipant::bonusMalusRamasses);
                     personnage->appliquerBonus(b->getType());
                     b->detruire();
                     break;
@@ -416,12 +513,14 @@ void MoteurJeu::ajouterEntite(Entite* e) {
     if (!e) return;
     toutesLesEntites.ajouterElement(e);
     if (Bombe* bombe = dynamic_cast<Bombe*>(e)) {
-        ++statistiquesPourParticipant(bombe->getIdProprietaire()).bombesPosees;
+        actualiserStatistique(
+            bombe->getIdProprietaire(), &StatistiquesParticipant::bombesPosees);
     }
 }
 
 void MoteurJeu::enregistrerCaisseDetruite(int idParticipant) {
-    ++statistiquesPourParticipant(idParticipant).caissesDetruites;
+    actualiserStatistique(
+        idParticipant, &StatistiquesParticipant::caissesDetruites);
 }
 
 bool MoteurJeu::testerCollisions(const Rectangle& rectA_Tester, const Entite* entiteIgnoree, const Rectangle* ancienneHitbox) const {
@@ -474,6 +573,13 @@ void MoteurJeu::nettoyerEntitesMortes() {
 }
 
 int MoteurJeu::getEtatPartie() const {
+    if (modeActuel == 1 || modeActuel == 3) {
+        const int vivants = getNombreParticipantsVivants();
+        if (vivants == 0) return 2;
+        if (vivants == 1) return getGagnantManche() == 1 ? 1 : 3;
+        return 0;
+    }
+
     bool iaVivante = false;
     for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
         Entite* entite = toutesLesEntites.getElement(i);
@@ -496,4 +602,55 @@ int MoteurJeu::getEtatPartie() const {
         if (!joueur2Vivant) return 1;
     }
     return 0;
+}
+
+int MoteurJeu::getGagnantManche() const {
+    if ((modeActuel != 1 && modeActuel != 3)
+        || getNombreParticipantsVivants() != 1) return 0;
+
+    for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
+        Entite* entite = toutesLesEntites.getElement(i);
+        Personnage* personnage = dynamic_cast<Personnage*>(entite);
+        if (!personnage || personnage->estDetruit()
+            || !personnage->getEstVivant()) {
+            continue;
+        }
+        if (JoueurHumain* joueur = dynamic_cast<JoueurHumain*>(personnage)) {
+            return joueur->getIdJoueur();
+        }
+        if (IA* ia = dynamic_cast<IA*>(personnage)) {
+            return ia->getIdParticipant();
+        }
+    }
+    return 0;
+}
+
+int MoteurJeu::getNombreParticipantsVivants() const {
+    int vivants = 0;
+    for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
+        Personnage* personnage =
+            dynamic_cast<Personnage*>(toutesLesEntites.getElement(i));
+        if (personnage && !personnage->estDetruit()
+            && personnage->getEstVivant()) {
+            ++vivants;
+        }
+    }
+    return vivants;
+}
+
+bool MoteurJeu::estParticipantVivant(int idParticipant) const {
+    for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
+        Personnage* personnage =
+            dynamic_cast<Personnage*>(toutesLesEntites.getElement(i));
+        if (!personnage || personnage->estDetruit()
+            || !personnage->getEstVivant()) {
+            continue;
+        }
+        if (JoueurHumain* joueur = dynamic_cast<JoueurHumain*>(personnage)) {
+            if (joueur->getIdJoueur() == idParticipant) return true;
+        } else if (IA* ia = dynamic_cast<IA*>(personnage)) {
+            if (ia->getIdParticipant() == idParticipant) return true;
+        }
+    }
+    return false;
 }

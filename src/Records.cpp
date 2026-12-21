@@ -101,7 +101,7 @@ bool Records::enregistrerFinMatch(int mode, DifficulteIA difficulte,
     totalCaissesDetruites += std::max(0, caissesDetruites);
     totalBombesPosees += std::max(0, bombesPosees);
 
-    if (mode == 1 || mode == 3) {
+    if (mode == 1 || mode == 3 || mode == 5) {
         BilanDifficulte* bilan = nullptr;
         switch (difficulte) {
             case DifficulteIA::FACILE: bilan = &facile; break;

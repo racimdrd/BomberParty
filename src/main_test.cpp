@@ -14,6 +14,7 @@
 #include "IA.h"
 #include "Jeu.h"
 #include "MoteurJeu.h"
+#include "Personnage.h"
 #include "Vecteur2D.h"
 #include "Rectangle.h"
 #include "ProfilJoueur.h"
@@ -25,6 +26,8 @@ using namespace std;
 const string CHEMIN_RECORDS_TEST = "/tmp/bomberparty_records_test.txt";
 const string CHEMIN_RECORDS_REVANCHE_TEST =
     "/tmp/bomberparty_records_revanche_test.txt";
+const string CHEMIN_RECORDS_REVANCHE_4J_TEST =
+    "/tmp/bomberparty_records_revanche_4j_test.txt";
 
 void testVecteur2D() {
     cout << "Test de la classe Vecteur2D..." << endl;
@@ -520,6 +523,19 @@ void testErgonomieMenuParametres() {
     assert(reinitialiser->x + reinitialiser->w < retour->x);
     assert(reinitialiser->texte == "REINITIALISER");
 
+    menu.chargerBoutonsChoixNombreIA(2);
+    assert(menu.getEtatMenu() == 15);
+    bool choixUneIA = false;
+    bool choixDeuxIA = false;
+    bool choixTroisIA = false;
+    for (const Bouton& bouton : menu.getBoutons()) {
+        choixUneIA = choixUneIA || bouton.id == 90;
+        choixDeuxIA = choixDeuxIA
+            || (bouton.id == 91 && bouton.texte == "[ 2 IA (3 COMBATTANTS) ]");
+        choixTroisIA = choixTroisIA || bouton.id == 92;
+    }
+    assert(choixUneIA && choixDeuxIA && choixTroisIA);
+
     menu.chargerBoutonsChoixCarteFormat(2, 3);
     assert(menu.getEtatMenu() == 11);
     bool niveauSelectionne = false;
@@ -560,7 +576,7 @@ void testErgonomieMenuParametres() {
 
 void testChargementDesCartesEtZonesDeSpawn() {
     cout << "Test du chargement des trois cartes et des zones de spawn..." << endl;
-    const int spawnPoints[2][2] = {{1, 1}, {23, 10}};
+    const int spawnPoints[4][2] = {{1, 1}, {23, 1}, {1, 10}, {23, 10}};
 
     for (int niveau = 1; niveau <= 3; niveau++) {
         std::string chemin = "data/cartes/niveau" + std::to_string(niveau) + ".txt";
@@ -599,8 +615,20 @@ void testChargementDesCartesEtZonesDeSpawn() {
         }
 
         MoteurJeu moteur;
-        moteur.initialiserCarte(2, DifficulteIA::NORMAL, niveau);
+        moteur.initialiserCarte(1, DifficulteIA::NORMAL, niveau, 3);
         assert(moteur.getNiveauActuel() == niveau);
+        assert(moteur.getNombreIAActives() == 3);
+        assert(moteur.getNombreParticipantsVivants() == 4);
+        bool identifiantsIA[5] = {};
+        const TableauDynamique& combattants = moteur.getToutesLesEntites();
+        for (int i = 0; i < combattants.getTaille(); ++i) {
+            if (IA* ia = dynamic_cast<IA*>(combattants.getElement(i))) {
+                assert(ia->getDifficulte() == DifficulteIA::NORMAL);
+                assert(ia->getIdParticipant() >= 2 && ia->getIdParticipant() <= 4);
+                identifiantsIA[ia->getIdParticipant()] = true;
+            }
+        }
+        assert(identifiantsIA[2] && identifiantsIA[3] && identifiantsIA[4]);
         int obstaclesCharges = 0;
         const TableauDynamique& entites = moteur.getToutesLesEntites();
         for (int i = 0; i < entites.getTaille(); i++) {
@@ -610,6 +638,112 @@ void testChargementDesCartesEtZonesDeSpawn() {
     }
 
     cout << "-> Les trois cartes sont chargees avec des spawns degages !" << endl;
+}
+
+void testFinDeMancheModeQuatreCombattants() {
+    cout << "Test du dernier survivant et des egalites avec plusieurs IA..." << endl;
+    for (int nombreIA = 2; nombreIA <= 3; ++nombreIA) {
+        MoteurJeu moteur;
+        moteur.initialiserCarte(1, DifficulteIA::DIFFICILE, 1, nombreIA);
+
+        const TableauDynamique& entites = moteur.getToutesLesEntites();
+        for (int i = 0; i < entites.getTaille(); ++i) {
+            Personnage* personnage =
+                dynamic_cast<Personnage*>(entites.getElement(i));
+            if (!personnage) continue;
+            int id = 0;
+            if (JoueurHumain* joueur =
+                    dynamic_cast<JoueurHumain*>(personnage)) {
+                id = joueur->getIdJoueur();
+            } else if (IA* ia = dynamic_cast<IA*>(personnage)) {
+                id = ia->getIdParticipant();
+            }
+            if (id != 3) personnage->detruire();
+        }
+        assert(moteur.getNombreParticipants() == nombreIA + 1);
+        assert(moteur.getEtatPartie() == 3);
+        assert(moteur.getGagnantManche() == 3);
+
+        moteur.initialiserCarte(3, DifficulteIA::DIFFICILE, 1, nombreIA);
+        const TableauDynamique& entitesEgalite = moteur.getToutesLesEntites();
+        for (int i = 0; i < entitesEgalite.getTaille(); ++i) {
+            if (Personnage* personnage =
+                    dynamic_cast<Personnage*>(entitesEgalite.getElement(i))) {
+                personnage->detruire();
+            }
+        }
+        assert(moteur.getNombreParticipantsVivants() == 0);
+        assert(moteur.getEtatPartie() == 2);
+        assert(moteur.getGagnantManche() == 0);
+    }
+    cout << "-> 3/4 combattants: dernier survivant et egalite verifies !" << endl;
+}
+
+void testNombreIAEtVisuelsUniques() {
+    cout << "Test du selecteur d'IA et des identifiants visuels uniques..." << endl;
+    MoteurJeu moteur;
+    for (int mode : {1, 3}) {
+        for (int nombreIA = 1; nombreIA <= 3; ++nombreIA) {
+            moteur.initialiserCarte(mode, DifficulteIA::NORMAL, 1, nombreIA);
+            assert(moteur.getModeActuel() == mode);
+            assert(moteur.getNombreIAActives() == nombreIA);
+            assert(moteur.getNombreParticipants() == nombreIA + 1);
+            assert(moteur.getNombreParticipantsVivants() == nombreIA + 1);
+            Jeu jeu(mode, DifficulteIA::NORMAL,
+                    CHEMIN_RECORDS_TEST, nombreIA);
+            assert(jeu.getMoteur().getModeActuel() == mode);
+            assert(jeu.getMoteur().getNombreIAActives() == nombreIA);
+            assert(jeu.getMoteur().getNombreParticipantsVivants()
+                   == nombreIA + 1);
+
+            const TableauDynamique& entites = moteur.getToutesLesEntites();
+            bool idsIA[5] = {};
+            int nombreTrouve = 0;
+            for (int i = 0; i < entites.getTaille(); ++i) {
+                if (IA* ia = dynamic_cast<IA*>(entites.getElement(i))) {
+                    assert(ia->getIdParticipant() >= 2
+                           && ia->getIdParticipant() <= nombreIA + 1);
+                    assert(!idsIA[ia->getIdParticipant()]);
+                    idsIA[ia->getIdParticipant()] = true;
+                    ++nombreTrouve;
+                    Bombe bombeTest(
+                        Vecteur2D(0.0f, 0.0f), Vecteur2D(10.0f, 10.0f),
+                        3.0f, 2, nullptr, ia->getIdParticipant(),
+                        ia->getIdentifiantBombe());
+                    assert(bombeTest.getIdProprietaire()
+                           == ia->getIdParticipant());
+                    assert(bombeTest.getIdSpriteBombe()
+                           == ia->getIdentifiantBombe());
+                }
+            }
+            assert(nombreTrouve == nombreIA);
+        }
+    }
+
+    moteur.initialiserCarte(3, DifficulteIA::DIFFICILE, 1, 3);
+    for (int skinJ1 = 0; skinJ1 < 6; ++skinJ1) {
+        for (int bombeJ1 = 0; bombeJ1 < 12; ++bombeJ1) {
+            moteur.configurerVisuels(skinJ1, bombeJ1);
+            Bombe bombeJ1Test(
+                Vecteur2D(0.0f, 0.0f), Vecteur2D(10.0f, 10.0f),
+                3.0f, 2, moteur.getJoueurPrincipal());
+            assert(bombeJ1Test.getIdProprietaire() == 1);
+            assert(bombeJ1Test.getIdSpriteBombe() == bombeJ1);
+            bool skins[6] = {};
+            bool bombes[12] = {};
+            const TableauDynamique& entites = moteur.getToutesLesEntites();
+            for (int i = 0; i < entites.getTaille(); ++i) {
+                Personnage* personnage =
+                    dynamic_cast<Personnage*>(entites.getElement(i));
+                if (!personnage) continue;
+                assert(!skins[personnage->getIdentifiantSkin()]);
+                assert(!bombes[personnage->getIdentifiantBombe()]);
+                skins[personnage->getIdentifiantSkin()] = true;
+                bombes[personnage->getIdentifiantBombe()] = true;
+            }
+        }
+    }
+    cout << "-> 1/2/3 IA en classique/avance et skins/bombes distincts verifies !" << endl;
 }
 
 void testScoresBo3EtBo5() {
@@ -638,6 +772,14 @@ void testScoresBo3EtBo5() {
     assert(bo5.victoiresJ1 == 1 && bo5.victoiresJ2 == 2);
     assert(bo5.enregistrerManche(2));
     assert(bo5.victoiresJ1 == 1 && bo5.victoiresJ2 == 3);
+
+    ScoreMatch quatreCombattants;
+    quatreCombattants.reinitialiser(2, 4);
+    assert(!quatreCombattants.enregistrerManche(0));
+    assert(!quatreCombattants.enregistrerManche(4));
+    assert(quatreCombattants.getVictoiresParticipant(4) == 1);
+    assert(quatreCombattants.enregistrerManche(4));
+    assert(quatreCombattants.getVainqueur() == 4);
 
     Jeu jeuTerminal(1, DifficulteIA::NORMAL, CHEMIN_RECORDS_TEST);
     assert(jeuTerminal.getNiveauActuel() == 1);
@@ -961,6 +1103,40 @@ void testStatistiquesParticipantEtMatch() {
     cout << "-> Compteurs, cumul du match et reset vérifiés !" << endl;
 }
 
+void testStatistiquesIndividuellesDesIA() {
+    cout << "Test des statistiques individuelles des IA..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(1, DifficulteIA::NORMAL, 1, 2);
+    IA* iaCible = nullptr;
+    for (int i = 0; i < moteur.getToutesLesEntites().getTaille(); ++i) {
+        IA* ia = dynamic_cast<IA*>(
+            moteur.getToutesLesEntites().getElement(i));
+        if (ia && ia->getIdParticipant() == 3) iaCible = ia;
+    }
+    assert(iaCible);
+
+    moteur.ajouterEntite(new Bonus(
+        Vecteur2D(iaCible->getX(), iaCible->getY()),
+        Vecteur2D(10.0f, 10.0f), 1));
+    moteur.ajouterEntite(new Bombe(
+        Vecteur2D(100.0f, 50.0f), Vecteur2D(10.0f, 10.0f),
+        100.0f, 2, nullptr, 3, iaCible->getIdentifiantBombe()));
+    moteur.enregistrerCaisseDetruite(3);
+
+    Evenement ev;
+    ev.deltaTime = 0.5f;
+    moteur.update(ev);
+    const StatistiquesParticipant& stats = moteur.getStatistiquesParticipant(3);
+    assert(stats.caissesDetruites == 1);
+    assert(stats.bombesPosees == 1);
+    assert(stats.bonusMalusRamasses == 1);
+    assert(stats.tempsSurvie >= 0.49f);
+    assert(moteur.getStatistiquesAdversaire().caissesDetruites == 1);
+    assert(moteur.getStatistiquesAdversaire().bombesPosees == 1);
+    assert(moteur.getStatistiquesAdversaire().bonusMalusRamasses == 1);
+    cout << "-> Caisse, bombe, ramassage et survie sont attribues a la bonne IA !" << endl;
+}
+
 void testCompteAReboursDebutManche() {
     cout << "Test du compte a rebours de debut de manche..." << endl;
     Jeu jeu(2, DifficulteIA::NORMAL, CHEMIN_RECORDS_TEST);
@@ -1090,6 +1266,82 @@ void testRevancheReinitialiseMatch() {
     cout << "-> Revanche conserve la configuration et reinitialise le match !" << endl;
 }
 
+void testRevancheModeQuatreCombattants() {
+    cout << "Test de la revanche en mode avance avec trois IA..." << endl;
+    std::remove(CHEMIN_RECORDS_REVANCHE_4J_TEST.c_str());
+    {
+        Jeu jeu(3, DifficulteIA::DIFFICILE,
+                CHEMIN_RECORDS_REVANCHE_4J_TEST, 3);
+        MoteurJeu& moteur = jeu.getMoteur();
+        assert(moteur.getModeActuel() == 3);
+        assert(moteur.getNombreIAActives() == 3);
+        assert(moteur.getNombreParticipantsVivants() == 4);
+
+        Evenement ev;
+        ev.deltaTime = 3.0f;
+        jeu.update(ev);
+
+        const TableauDynamique& entites = moteur.getToutesLesEntites();
+        bool iaQuatrePresente = false;
+        for (int i = 0; i < entites.getTaille(); ++i) {
+            Entite* entite = entites.getElement(i);
+            if (JoueurHumain* joueur = dynamic_cast<JoueurHumain*>(entite)) {
+                joueur->detruire();
+            } else if (IA* ia = dynamic_cast<IA*>(entite)) {
+                if (ia->getIdParticipant() == 4) iaQuatrePresente = true;
+                else ia->detruire();
+            }
+        }
+        assert(iaQuatrePresente);
+
+        ev.reinitialiser();
+        ev.deltaTime = 0.1f;
+        jeu.update(ev);
+        assert(jeu.getEtatJeu() == 2);
+        assert(jeu.getResultatPartie() == 4);
+        assert(jeu.getScoreMatch().getVictoiresParticipant(4) == 1);
+        assert(jeu.estMatchTermine());
+        assert(jeu.getRecords().getBilan(
+            DifficulteIA::DIFFICILE).defaites == 1);
+
+        ev.reinitialiser();
+        ev.deltaTime = 3.0f;
+        jeu.update(ev);
+        assert(jeu.getEtatJeu() == 3);
+
+        ev.reinitialiser();
+        ev.clicSouris = true;
+        ev.sourisX = 750;
+        ev.sourisY = 325;
+        jeu.update(ev);
+        assert(jeu.getEtatJeu() == 1);
+        assert(moteur.getModeActuel() == 3);
+        assert(moteur.getNombreIAActives() == 3);
+        assert(jeu.getNombreParticipants() == 4);
+        assert(moteur.getDifficulteIA() == DifficulteIA::DIFFICILE);
+        assert(moteur.getNombreParticipantsVivants() == 4);
+        assert(jeu.getScoreMatch().getVictoiresParticipant(1) == 0);
+        assert(jeu.getScoreMatch().getVictoiresParticipant(2) == 0);
+        assert(jeu.getScoreMatch().getVictoiresParticipant(3) == 0);
+        assert(jeu.getScoreMatch().getVictoiresParticipant(4) == 0);
+        assert(jeu.getTempsCompteAReboursDebut() == 3.0f);
+        assert(std::fabs(moteur.getChronoManche()
+                         - MoteurJeu::DUREE_MANCHE) < 0.01f);
+        assert(!moteur.estMortSubiteActive());
+        assert(moteur.getNombreBlocsMortSubite() == 0);
+        assert(moteur.getStatistiquesJ1().bombesPosees == 0);
+
+        int nombreIA = 0;
+        const TableauDynamique& nouvellesEntites = moteur.getToutesLesEntites();
+        for (int i = 0; i < nouvellesEntites.getTaille(); ++i) {
+            if (dynamic_cast<IA*>(nouvellesEntites.getElement(i))) ++nombreIA;
+        }
+        assert(nombreIA == 3);
+    }
+    std::remove(CHEMIN_RECORDS_REVANCHE_4J_TEST.c_str());
+    cout << "-> La revanche conserve mode avance et nombre d'IA, puis remet le match a zero !" << endl;
+}
+
 void testTransitionApresMortEtFinDeManche() {
     cout << "Test des transitions apres mort, egalite et fin de manche..." << endl;
     std::remove(CHEMIN_RECORDS_TEST.c_str());
@@ -1184,6 +1436,8 @@ int main() {
     testConfigurationCorrompueEtConflitTouches();
     testErgonomieMenuParametres();
     testChargementDesCartesEtZonesDeSpawn();
+    testNombreIAEtVisuelsUniques();
+    testFinDeMancheModeQuatreCombattants();
     testScoresBo3EtBo5();
     testRecordsPersistants();
     testEgaliteEtVictoireDeLIA();
@@ -1192,8 +1446,10 @@ int main() {
     testMortSubiteEtReinitialisation();
     testChronoAffichePendantMortSubite();
     testStatistiquesParticipantEtMatch();
+    testStatistiquesIndividuellesDesIA();
     testCompteAReboursDebutManche();
     testRevancheReinitialiseMatch();
+    testRevancheModeQuatreCombattants();
     testTransitionApresMortEtFinDeManche();
     testProfilJoueur();
     

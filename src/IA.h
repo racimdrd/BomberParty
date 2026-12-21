@@ -37,13 +37,14 @@ struct ParametresIA {
 /**
  * @class IA
  * @brief Personnage non-joueur doté d'une prise de décision autonome.
- * * L'IA utilise l'algorithme A* (A-Star) pour naviguer sur la carte, 
- * esquiver les bombes et poursuivre les cibles humaines.
+ *  * L'IA utilise l'algorithme A* (A-Star) pour naviguer sur la carte,
+ * esquiver les bombes et poursuivre un adversaire vivant.
  */
 class IA : public Personnage {
 private:
     DifficulteIA difficulte;
     ParametresIA parametres;
+    int idParticipant;
     MoteurJeu* leMoteur;        ///< Référence au moteur de jeu pour observer l'environnement.
     std::chrono::time_point<std::chrono::steady_clock> dernierTemps; ///< Mémorise la dernière fois que l'IA a pris une décision.
     bool decisionInitialisee;
@@ -54,7 +55,8 @@ private:
 
     /**
      * @brief Calcule le chemin optimal vers une cible en utilisant l'algorithme A*.
-     * @param cible Pointeur vers le joueur cible.
+     * @param cibleX Colonne de la case cible.
+     * @param cibleY Ligne de la case cible.
      * @param grille La grille mentale actuelle de la carte.
      * @return Le Vecteur2D représentant la prochaine case idéale où se déplacer.
      */
@@ -98,11 +100,11 @@ private:
     bool tenterSurvie(Bombe* danger, const std::vector<std::vector<int>>& grille);
 
     /**
-     * @brief Dirige l'IA vers un joueur et pose une bombe si elle est à portée.
-     * @param cible Pointeur vers le JoueurHumain ciblé.
+     * @brief Dirige l'IA vers un adversaire et pose une bombe si elle est à portée.
+     * @param cible Pointeur vers le personnage ciblé.
      * @param grille La grille mentale de la carte.
      */
-    void chasserCible(JoueurHumain* cible, const std::vector<std::vector<int>>& grille);
+    void chasserCible(Personnage* cible, const std::vector<std::vector<int>>& grille);
     bool aBombeActive() const;
     bool poserBombeEtFuir(const std::vector<std::vector<int>>& grille);
     bool tenterDeplacementAleatoire(const std::vector<std::vector<int>>& grille);
@@ -125,9 +127,10 @@ public:
      * @param vit Vitesse de déplacement.
      * @param moteur Pointeur vers le moteur principal du jeu.
      * @param difficulte Profil décisionnel de l'IA.
+     * @param idParticipant Identifiant distinct du combattant contrôlé par l'IA.
      */
     IA(Vecteur2D position, Vecteur2D dimension, float vit, MoteurJeu* moteur,
-       DifficulteIA difficulte = DifficulteIA::NORMAL);
+       DifficulteIA difficulte = DifficulteIA::NORMAL, int idParticipant = 2);
 
     /**
      * @brief Met à jour l'état de l'IA (animation, déplacement, cycle de réflexion).
@@ -144,6 +147,7 @@ public:
     void terminerDestination();
     void memoriserPosition();
     DifficulteIA getDifficulte() const { return difficulte; }
+    int getIdParticipant() const { return idParticipant; }
     const ParametresIA& getParametres() const { return parametres; }
 
     /**

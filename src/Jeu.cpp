@@ -29,8 +29,9 @@ Jeu::Jeu() {
     modeActuel = 1;
     difficulteIA = DifficulteIA::NORMAL;
     niveauActuel = 1;
+    nombreIAActives = 1;
     manchesPourGagner = 1;
-    scoreMatch.reinitialiser(manchesPourGagner);
+    scoreMatch.reinitialiser(manchesPourGagner, 2);
     matchTermine = false;
     modeTerminal = false;
     actionToucheEnAttente = -1;
@@ -40,17 +41,26 @@ Jeu::Jeu() {
     records.charger(cheminFichierRecords);
 }
 
-Jeu::Jeu(int mode, DifficulteIA difficulteIA, const std::string& cheminRecords) {
+Jeu::Jeu(int mode, DifficulteIA difficulteIA,
+         const std::string& cheminRecords, int nombreIAActives) {
     etatJeu = 1; 
     timerFin = 0; 
     compteAReboursDebut = 0.0f;
     timerIndicateurGo = 0.0f;
     resultatPartie = 0; 
+    if (mode == 5) {
+        mode = 1;
+        nombreIAActives = 3;
+    }
     modeActuel = mode;
+    this->nombreIAActives = (modeActuel == 1 || modeActuel == 3)
+        ? std::clamp(nombreIAActives, 1, 3) : 0;
     this->difficulteIA = difficulteIA;
     niveauActuel = 1;
     manchesPourGagner = 1;
-    scoreMatch.reinitialiser(manchesPourGagner);
+    scoreMatch.reinitialiser(
+        manchesPourGagner, modeActuel == 1 || modeActuel == 3
+            ? this->nombreIAActives + 1 : 2);
     matchTermine = false;
     modeTerminal = true;
     actionToucheEnAttente = -1;
@@ -69,8 +79,9 @@ void Jeu::sauvegarderConfiguration() {
 }
 
 void Jeu::sauvegarderRecordsMatch(int gagnant) {
+    if (modeActuel != 1 && modeActuel != 3) return;
     if (!records.enregistrerFinMatch(
-            modeActuel, difficulteIA, gagnant,
+            modeActuel, difficulteIA, gagnant == 1 ? 1 : 2,
             statistiquesJ1Match.caissesDetruites,
             statistiquesJ1Match.bombesPosees)) {
         return;
@@ -87,13 +98,20 @@ void Jeu::demarrerManche() {
     timerIndicateurGo = 0.0f;
     resultatPartie = 0;
     etatJeu = 1;
-    moteur.initialiserCarte(modeActuel, difficulteIA, niveauActuel);
+    moteur.initialiserCarte(
+        modeActuel, difficulteIA, niveauActuel, nombreIAActives);
+    moteur.configurerVisuels(
+        profil.getSkinEquipe(1), profil.getBombeEquipe(1),
+        profil.getSkinEquipe(2), profil.getBombeEquipe(2));
 }
 
 void Jeu::demarrerMatch() {
-    scoreMatch.reinitialiser(manchesPourGagner);
+    scoreMatch.reinitialiser(
+        manchesPourGagner, modeActuel == 1 || modeActuel == 3
+            ? nombreIAActives + 1 : 2);
     statistiquesJ1Match = {};
     statistiquesAdversaireMatch = {};
+    statistiquesParticipantsMatch = {};
     matchTermine = false;
     demarrerManche();
 }
@@ -190,7 +208,12 @@ void Jeu::update(const Evenement& ev) {
         // =====================================
         else {
             if (action == 99 && etatM == 9) {
-                int menuModes = modeActuel == 1 ? 1 : 2;
+                menu.chargerBoutonsChoixNombreIA(nombreIAActives);
+                return;
+            }
+
+            if (action == 99 && etatM == 15) {
+                int menuModes = modeActuel == 3 ? 2 : 1;
                 menu.setEtatMenu(menuModes);
                 if (menuModes == 1) menu.chargerBoutonsClassique();
                 else menu.chargerBoutonsAvance();
@@ -254,17 +277,36 @@ void Jeu::update(const Evenement& ev) {
             }
 
             // Sélection du mode de jeu
-            else if (etatM == 1 || etatM == 2) {
-                if (action >= 10 && action <= 13) { 
-                    modeActuel = action - 9; 
-                    if (modeActuel == 1 || modeActuel == 3) {
-                        menu.setEtatMenu(9);
-                        menu.chargerBoutonsChoixDifficulteIA();
-                    } else {
-                        menu.setEtatMenu(4);
-                        menu.chargerBoutonsChoixTheme();
-                    }
+            else if (etatM == 1) {
+                if (action == 10) {
+                    modeActuel = 1;
+                    nombreIAActives = std::max(1, nombreIAActives);
+                    menu.chargerBoutonsChoixNombreIA(nombreIAActives);
+                } else if (action == 11) {
+                    modeActuel = 2;
+                    nombreIAActives = 0;
+                    menu.setEtatMenu(4);
+                    menu.chargerBoutonsChoixTheme();
                 }
+            }
+
+            else if (etatM == 2) {
+                if (action == 12) {
+                    modeActuel = 3;
+                    nombreIAActives = std::max(1, nombreIAActives);
+                    menu.chargerBoutonsChoixNombreIA(nombreIAActives);
+                } else if (action == 13) {
+                    modeActuel = 4;
+                    nombreIAActives = 0;
+                    menu.setEtatMenu(4);
+                    menu.chargerBoutonsChoixTheme();
+                }
+            }
+
+            else if (etatM == 15 && action >= 90 && action <= 92) {
+                nombreIAActives = action - 89;
+                menu.setEtatMenu(9);
+                menu.chargerBoutonsChoixDifficulteIA();
             }
 
             else if (etatM == 9 && action >= 40 && action <= 42) {
@@ -381,17 +423,19 @@ void Jeu::update(const Evenement& ev) {
             statistiquesJ1Match.accumuler(moteur.getStatistiquesJ1());
             statistiquesAdversaireMatch.accumuler(
                 moteur.getStatistiquesAdversaire());
+            for (int id = 1; id <= moteur.getNombreParticipants(); ++id) {
+                statistiquesParticipantsMatch[
+                    static_cast<std::size_t>(id - 1)].accumuler(
+                        moteur.getStatistiquesParticipant(id));
+            }
 
             if (modeActuel == 1 || modeActuel == 3) {
-                if (etatPartie == 1) {
-                    resultatPartie = 1;
-                    scoreMatch.enregistrerManche(1);
-                } else if (etatPartie == 2) {
+                if (etatPartie == 2) {
                     resultatPartie = 5;
                     scoreMatch.enregistrerManche(0);
                 } else {
-                    resultatPartie = 2;
-                    scoreMatch.enregistrerManche(2);
+                    resultatPartie = moteur.getGagnantManche();
+                    scoreMatch.enregistrerManche(resultatPartie);
                 }
             } else {
                 if (etatPartie == 1) {
@@ -407,10 +451,9 @@ void Jeu::update(const Evenement& ev) {
             }
             matchTermine = scoreMatch.estTermine();
             if (matchTermine) {
-                const int gagnantMatch =
-                    scoreMatch.victoiresJ1 >= manchesPourGagner ? 1 : 2;
+                const int gagnantMatch = scoreMatch.getVainqueur();
                 sauvegarderRecordsMatch(gagnantMatch);
-                if (scoreMatch.victoiresJ1 >= manchesPourGagner) {
+                if (gagnantMatch == 1) {
                     profil.ajouterCredits(1, 50);
                 } else if (modeActuel == 1 || modeActuel == 3) {
                     profil.ajouterCredits(1, 10);

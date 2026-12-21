@@ -105,18 +105,35 @@ int Menu::volumeDepuisSouris(int slider, int x) const {
 }
 
 void Menu::chargerBoutonsClassique() {
+    etatMenu = 1;
     titreActuel = "- CLASSIQUE -";
     boutons.clear();
-    boutons.push_back({650, 350, 400, 50, "JOUEUR VS IA", 10, false});
-    boutons.push_back({650, 450, 400, 50, "JOUEUR 1 VS JOUEUR 2", 11, false}); 
+    boutons.push_back({600, 350, 500, 50, "CONTRE L'IA", 10, false});
+    boutons.push_back({600, 450, 500, 50, "LOCAL (J1 VS J2)", 11, false});
     boutons.push_back({30, 30, 50, 50, "", 99, false});
 }
 
 void Menu::chargerBoutonsAvance() {
+    etatMenu = 2;
     titreActuel = "- AVANCE -";
     boutons.clear();
-    boutons.push_back({650, 350, 400, 50, "JOUEUR VS IA", 12, false});
-    boutons.push_back({650, 450, 400, 50, "JOUEUR 1 VS JOUEUR 2", 13, false}); 
+    boutons.push_back({650, 350, 400, 50, "CONTRE L'IA", 12, false});
+    boutons.push_back({650, 450, 400, 50, "LOCAL (J1 VS J2)", 13, false});
+    boutons.push_back({30, 30, 50, 50, "", 99, false});
+}
+
+void Menu::chargerBoutonsChoixNombreIA(int nombreIAActif) {
+    etatMenu = 15;
+    titreActuel = "- NOMBRE D'IA -";
+    boutons.clear();
+    const std::string choix[] = {
+        "1 IA (DUEL)", "2 IA (3 COMBATTANTS)", "3 IA (4 COMBATTANTS)"
+    };
+    for (int i = 0; i < 3; ++i) {
+        std::string texte = choix[i];
+        if (nombreIAActif == i + 1) texte = "[ " + texte + " ]";
+        boutons.push_back({600, 300 + i * 100, 500, 55, texte, 90 + i, false});
+    }
     boutons.push_back({30, 30, 50, 50, "", 99, false});
 }
 

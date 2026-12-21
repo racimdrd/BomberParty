@@ -11,6 +11,7 @@
 #include "Evenement.h"
 #include "Rectangle.h"
 #include "IA.h"
+#include <array>
 #include <utility>
 #include <vector>
 
@@ -58,6 +59,8 @@ private:
     int blocsMortSubiteCrees = 0;
     StatistiquesParticipant statistiquesJ1;
     StatistiquesParticipant statistiquesAdversaire;
+    std::array<StatistiquesParticipant, 3> statistiquesIA{};
+    int nombreIAActives = 0;
 
     /**
      * @brief Lit le fichier texte du niveau et génère les murs correspondants.
@@ -68,7 +71,7 @@ private:
      * @brief Instancie les joueurs ou l'IA en fonction du mode de jeu choisi.
      * @param modeJeu Identifiant du mode.
      */
-    void genererActeurs(int modeJeu, DifficulteIA difficulte);
+    void genererActeurs(int modeJeu, DifficulteIA difficulte, int nombreIA);
     
     /**
      * @brief Applique les commandes physiques à un joueur spécifique.
@@ -99,6 +102,8 @@ private:
     void faireTomberBloc(int caseX, int caseY);
     StatistiquesParticipant& statistiquesPourParticipant(int idParticipant);
     void enregistrerTempsSurvie(float deltaTime);
+    void actualiserStatistique(int idParticipant, int StatistiquesParticipant::*membre,
+                               int increment = 1);
 
     /**
      * @brief Supprime définitivement de la mémoire toutes les entités marquées "estDetruitFlag = true".
@@ -123,7 +128,9 @@ public:
      * @param niveau Numéro du fichier de carte à charger, de 1 à 3.
      */
     void initialiserCarte(int modeJeu, DifficulteIA difficulte = DifficulteIA::NORMAL,
-                          int niveau = 1);
+                          int niveau = 1, int nombreIA = 1);
+    void configurerVisuels(int skinJ1, int bombeJ1,
+                           int skinJ2 = 1, int bombeJ2 = 1);
 
     /**
      * @brief Fonction maître exécutée à chaque frame pour faire avancer la physique du jeu.
@@ -133,10 +140,24 @@ public:
 
     /**
      * @brief Évalue si les conditions de victoire/défaite sont remplies.
-     * @return 0 si la partie continue, 1 pour Victoire J1, 2 pour un match nul,
-     *         3 pour Victoire J2 ou de l'IA.
+     * @return En modes avec IA, 0 en cours, 1 si J1 gagne, 3 si une IA gagne,
+     *         et 2 si tous les combattants sont éliminés.
      */
     int getEtatPartie() const;
+    /** @brief Renvoie l'identifiant du dernier survivant dans un mode avec IA, ou 0. */
+    int getGagnantManche() const;
+    /** @brief Compte les personnages encore en vie sur la carte. */
+    int getNombreParticipantsVivants() const;
+    /** @brief Vérifie si le combattant identifié est vivant. */
+    bool estParticipantVivant(int idParticipant) const;
+    int getNombreIAActives() const {
+        return modeActuel == 1 || modeActuel == 3 ? nombreIAActives : 0;
+    }
+    int getNombreParticipants() const {
+        return (modeActuel == 1 || modeActuel == 3)
+            ? nombreIAActives + 1
+            : (modeActuel == 2 || modeActuel == 4 ? 2 : 0);
+    }
 
     /**
      * @brief Injecte une nouvelle entité allouée dynamiquement (new) dans la partie.
@@ -172,6 +193,7 @@ public:
     const StatistiquesParticipant& getStatistiquesAdversaire() const {
         return statistiquesAdversaire;
     }
+    const StatistiquesParticipant& getStatistiquesParticipant(int idParticipant) const;
     
     /**
      * @brief Récupère la liste complète des entités (pour l'affichage graphique par exemple).

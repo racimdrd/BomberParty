@@ -31,6 +31,8 @@ protected:
     bool controlesInverses;     ///< true si le malus de confusion directionnelle est actif.
     bool malusPerteBombes;      ///< true si le malus empêchant de poser des bombes est actif.
     bool malusActif;            ///< Indique qu'un malus visuel est en cours.
+    int identifiantSkin = 0;
+    int identifiantBombe = 0;
 
 public:
     /**
@@ -69,6 +71,12 @@ public:
     void prendreDegats(int degats);
     int getNbBombesMax() const;
     int getPorteeBombe() const;
+    int getIdentifiantSkin() const { return identifiantSkin; }
+    int getIdentifiantBombe() const { return identifiantBombe; }
+    void definirIdentifiantsVisuels(int skin, int bombe) {
+        identifiantSkin = skin;
+        identifiantBombe = bombe;
+    }
     void setBouclierActif(bool etat); 
     float getTempsExplosion() const;
     bool aBouclier() const;

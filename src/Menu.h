@@ -90,6 +90,7 @@ public:
     int volumeDepuisSouris(int slider, int x) const;
     void chargerBoutonsClassique();
     void chargerBoutonsAvance();
+    void chargerBoutonsChoixNombreIA(int nombreIAActif);
     void chargerBoutonsChoixDifficulteIA();
     void chargerBoutonsChoixTheme(const std::string& difficulteIA = "");
     void chargerBoutonsChoixCarteFormat(int niveau, int manchesPourGagner);

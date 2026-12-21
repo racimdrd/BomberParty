@@ -12,12 +12,16 @@ namespace {
 constexpr float DELAI_REACTION_CHAINE = 0.05f;
 }
 
-Bombe::Bombe(Vecteur2D position, Vecteur2D dimension, float temps, int r, JoueurHumain* p) 
+Bombe::Bombe(Vecteur2D position, Vecteur2D dimension, float temps, int r,
+             JoueurHumain* p, int idProprietaire, int idSprite)
     : Entite(position, dimension) 
 {
     timer = temps;
     rayon = r;
-    idPoseur = p ? p->getIdJoueur() : 0;
+    idPoseur = idProprietaire >= 0 ? idProprietaire
+                                   : (p ? p->getIdJoueur() : 0);
+    idSpriteBombe = idSprite >= 0 ? idSprite
+        : (p ? p->getIdentifiantBombe() : 0);
     sonJoue = false;
 }
 

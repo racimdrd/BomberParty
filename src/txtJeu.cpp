@@ -42,7 +42,9 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
                 win.print(x, y, '?');
             } 
             else if (dynamic_cast<IA*>(e)) {
-                win.print(x, y, 'E');
+                IA* ia = dynamic_cast<IA*>(e);
+                win.print(x, y, moteur.getNombreIAActives() > 1
+                    ? static_cast<char>('0' + ia->getIdParticipant()) : 'E');
             } 
             else if (dynamic_cast<Bombe*>(e)) {
                 win.print(x, y, 'O');
@@ -80,15 +82,69 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
 
     std::string format = jeu.getManchesPourGagner() == 2 ? "BO3"
         : jeu.getManchesPourGagner() == 3 ? "BO5" : "1 MANCHE";
-    std::string camps = moteur.getModeActuel() == 1 || moteur.getModeActuel() == 3
-        ? "J1-IA" : "J1-J2";
-    std::string resume = format + " " + camps + " "
-        + std::to_string(score.victoiresJ1) + "-" + std::to_string(score.victoiresJ2)
-        + " MANCHE " + std::to_string(score.manchesJouees
-            + (jeu.getEtatJeu() == 2 || jeu.getEtatJeu() == 3 ? 0 : 1));
-    for (size_t i = 0; i < resume.size() && i < 40; i++) {
-        win.print(static_cast<int>(i), 14, resume[i]);
-    }
+    if (moteur.getNombreIAActives() > 1) {
+        const int nombreParticipants = moteur.getNombreParticipants();
+        if (jeu.getEtatJeu() == 3) {
+            const std::string legende = "V/E statut M manches C caisses B bombes";
+            for (size_t i = 0; i < legende.size() && i < 40; ++i) {
+                win.print(static_cast<int>(i), 13, legende[i]);
+            }
+        }
+        for (int id = 1; id <= nombreParticipants; ++id) {
+            const std::string nom = id == 1 ? "J1" : "IA" + std::to_string(id - 1);
+            const int y = 14 + id - 1;
+            std::string ligne;
+            if (jeu.getEtatJeu() == 3) {
+                const StatistiquesParticipant& stats =
+                    jeu.getStatistiquesParticipantMatch(id);
+                ligne = nom + " "
+                    + (moteur.estParticipantVivant(id) ? "V" : "E")
+                    + " M" + std::to_string(score.getVictoiresParticipant(id))
+                    + " C" + std::to_string(stats.caissesDetruites)
+                    + " B" + std::to_string(stats.bombesPosees)
+                    + " R" + std::to_string(stats.bonusMalusRamasses)
+                    + " S" + std::to_string(static_cast<int>(stats.tempsSurvie));
+            } else {
+                ligne = nom + " "
+                    + (moteur.estParticipantVivant(id) ? "VIVANT" : "ELIMINE")
+                    + " M:" + std::to_string(score.getVictoiresParticipant(id));
+            }
+            for (size_t i = 0; i < ligne.size() && i < 40; ++i) {
+                win.print(static_cast<int>(i), y, ligne[i]);
+            }
+        }
+        if (jeu.getEtatJeu() == 2) {
+            const int gagnant = jeu.getResultatPartie();
+            const std::string resultat = gagnant == 5
+                ? "Double KO: manche rejouee"
+                : (gagnant == 1 ? "J1 gagne la manche"
+                    : "IA" + std::to_string(gagnant - 1) + " gagne la manche");
+            for (size_t i = 0; i < resultat.size() && i < 40; ++i) {
+                win.print(static_cast<int>(i), 18, resultat[i]);
+            }
+        } else if (jeu.getEtatJeu() == 3) {
+            const int gagnant = score.getVainqueur();
+            const std::string resultat = gagnant == 1
+                ? "J1 remporte le match"
+                : "IA" + std::to_string(gagnant - 1) + " remporte le match";
+            for (size_t i = 0; i < resultat.size() && i < 40; ++i) {
+                win.print(static_cast<int>(i), 18, resultat[i]);
+            }
+            const std::string controles = "Enter=REV X=QUIT";
+            for (size_t i = 0; i < controles.size() && i < 40; ++i) {
+                win.print(static_cast<int>(i), 19, controles[i]);
+            }
+        }
+    } else {
+        std::string camps = moteur.getModeActuel() == 1 || moteur.getModeActuel() == 3
+            ? "J1-IA" : "J1-J2";
+        std::string resume = format + " " + camps + " "
+            + std::to_string(score.victoiresJ1) + "-" + std::to_string(score.victoiresJ2)
+            + " MANCHE " + std::to_string(score.manchesJouees
+                + (jeu.getEtatJeu() == 2 || jeu.getEtatJeu() == 3 ? 0 : 1));
+        for (size_t i = 0; i < resume.size() && i < 40; i++) {
+            win.print(static_cast<int>(i), 14, resume[i]);
+        }
 
     if (jeu.getEtatJeu() == 2) {
         std::string resultat;
@@ -156,6 +212,7 @@ void txtAff(WinTXT& win, const Jeu& jeu) {
         for (size_t i = 0; i < resumeRecordsSuite.size() && i < 40; ++i) {
             win.print(static_cast<int>(i), 19, resumeRecordsSuite[i]);
         }
+    }
     }
 
     win.draw();
