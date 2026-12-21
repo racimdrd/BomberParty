@@ -29,6 +29,7 @@ struct ParametresIA {
     float distancePoseBombe;
     float distanceBombeDistante;
     float margeDetectionDanger;
+    float rayonDetectionBonus;
     bool anticipationExplosion;
     bool collecteBonus;
 };
@@ -63,7 +64,7 @@ private:
 
     /**
      * @brief Génère une matrice 2D représentant les obstacles de la carte.
-     * @return Un tableau 2D d'entiers (0 = vide, 1 = destructible, 2 = indestructible).
+     * @return Un tableau 2D (0 = vide, 1 = destructible, 2 = bloquant, 3 = malus).
      */
     std::vector<std::vector<int>> construireGrilleMentale() const;
 
@@ -106,6 +107,7 @@ private:
     bool poserBombeEtFuir(const std::vector<std::vector<int>>& grille);
     bool tenterDeplacementAleatoire(const std::vector<std::vector<int>>& grille);
     bool tenterCollecteBonus();
+    static bool estBonusBenefique(int type);
     static ParametresIA parametresPour(DifficulteIA difficulte);
     void fixerDestination(const Vecteur2D& cible, bool evasion = false);
 

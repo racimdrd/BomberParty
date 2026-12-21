@@ -168,6 +168,8 @@ void testDifficultesIA() {
     assert(facile->getParametres().probabiliteDeplacementAleatoire == 25);
     assert(facile->getParametres().probabilitePoseBombeObstacle == 35);
     assert(facile->getParametres().margeDetectionDanger == 5.0f);
+    assert(facile->getParametres().rayonDetectionBonus == 20.0f);
+    assert(facile->getParametres().collecteBonus);
     assert(facile->getVitesse() == 45.0f);
 
     moteur.initialiserCarte(1, DifficulteIA::NORMAL);
@@ -176,6 +178,8 @@ void testDifficultesIA() {
     assert(normal->getDifficulte() == DifficulteIA::NORMAL);
     assert(normal->getParametres().intervalleDecision.count() == 250);
     assert(normal->getParametres().probabiliteDeplacementAleatoire == 0);
+    assert(normal->getParametres().rayonDetectionBonus == 40.0f);
+    assert(normal->getParametres().collecteBonus);
     assert(normal->getVitesse() == 45.0f);
     float distancePoseBombeNormale = normal->getParametres().distancePoseBombe;
 
@@ -186,6 +190,7 @@ void testDifficultesIA() {
     assert(difficile->getParametres().intervalleDecision.count() == 80);
     assert(difficile->getParametres().anticipationExplosion);
     assert(difficile->getParametres().collecteBonus);
+    assert(difficile->getParametres().rayonDetectionBonus == 70.0f);
     assert(difficile->getParametres().probabilitePoseBombeDistante == 0);
     assert(difficile->getVitesse() == 45.0f);
     assert(difficile->getParametres().distancePoseBombe
@@ -242,6 +247,91 @@ void testIADifficileCollecteBonus() {
     moteur.update(ev);
     assert(ia->getPointsDeVie() == viesInitiales + 1);
     cout << "-> L'IA difficile rejoint et ramasse un bonus sûr !" << endl;
+}
+
+void testIARamasseTousLesBonusEtMalus() {
+    cout << "Test du ramassage de tous les effets par l'IA..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2);
+    IA* ia = new IA(Vecteur2D(200.0f, 100.0f), Vecteur2D(10.0f, 10.0f),
+                    45.0f, &moteur, DifficulteIA::FACILE);
+    moteur.ajouterEntite(ia);
+
+    Evenement ev;
+    ev.deltaTime = 0.0f;
+    for (int type = 1; type <= 8; type++) {
+        moteur.ajouterEntite(new Bonus(
+            Vecteur2D(200.0f, 100.0f), Vecteur2D(10.0f, 10.0f), type));
+        moteur.update(ev);
+
+        switch (type) {
+            case 1: assert(ia->getPointsDeVie() == 2); break;
+            case 2: assert(ia->getNbBombesMax() == 2); break;
+            case 3: assert(ia->getPorteeBombe() == 3); break;
+            case 4: assert(ia->aBouclier()); break;
+            case 5: assert(ia->getTempsExplosion() == 1.0f); break;
+            case 6: assert(ia->getTempsExplosion() == 8.0f); break;
+            case 7: assert(ia->getNbBombesMax() == 1); break;
+            case 8: assert(ia->aControlesInverses()); break;
+        }
+    }
+
+    assert(ia->getPointsDeVie() == 2);
+    assert(ia->getNbBombesMax() == 1);
+    assert(ia->getPorteeBombe() == 3);
+    assert(ia->aBouclier());
+    assert(ia->getTempsExplosion() == 8.0f);
+    assert(ia->aControlesInverses());
+    cout << "-> Bonus et malus appliqués à l'IA !" << endl;
+}
+
+void testIADetourneUnMalus() {
+    cout << "Test d'évitement des malus par l'IA..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2, DifficulteIA::DIFFICILE);
+    IA* ia = new IA(Vecteur2D(50.0f, 10.0f), Vecteur2D(10.0f, 10.0f),
+                    45.0f, &moteur, DifficulteIA::DIFFICILE);
+    moteur.ajouterEntite(ia);
+    moteur.ajouterEntite(new Bonus(
+        Vecteur2D(30.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 5));
+
+    Evenement ev;
+    ev.deltaTime = 0.0f;
+    moteur.update(ev);
+
+    assert(ia->aUneDestination());
+    assert(std::fabs(ia->getDestination().y - 10.0f) > 0.01f);
+    cout << "-> L'IA choisit un détour plutôt qu'un malus !" << endl;
+}
+
+void testIATraverseMalusPourFuirUneBombe() {
+    cout << "Test de priorité à la survie face à un malus..." << endl;
+    MoteurJeu moteur;
+    moteur.initialiserCarte(2, DifficulteIA::DIFFICILE);
+    IA* ia = new IA(Vecteur2D(50.0f, 10.0f), Vecteur2D(10.0f, 10.0f),
+                    45.0f, &moteur, DifficulteIA::DIFFICILE);
+    moteur.ajouterEntite(ia);
+    moteur.ajouterEntite(new Obstacle(
+        Vecteur2D(40.0f, 10.0f), Vecteur2D(10.0f, 10.0f), false));
+    moteur.ajouterEntite(new Obstacle(
+        Vecteur2D(60.0f, 10.0f), Vecteur2D(10.0f, 10.0f), false));
+    moteur.ajouterEntite(new Bonus(
+        Vecteur2D(50.0f, 20.0f), Vecteur2D(10.0f, 10.0f), 5));
+    moteur.ajouterEntite(new Bombe(
+        Vecteur2D(50.0f, 10.0f), Vecteur2D(10.0f, 10.0f), 2.0f, 1, nullptr));
+
+    Evenement ev;
+    ev.deltaTime = 0.1f;
+    moteur.update(ev);
+
+    assert(ia->aUneDestination());
+    assert(std::fabs(ia->getDestination().x - 50.0f) < 0.01f);
+    assert(std::fabs(ia->getDestination().y - 20.0f) < 0.01f);
+    assert(ia->getY() > 10.0f);
+    ev.deltaTime = 0.0f;
+    moteur.update(ev);
+    assert(ia->getTempsExplosion() == 1.0f);
+    cout << "-> L'IA traverse le malus pour rejoindre une case sûre !" << endl;
 }
 
 void testIADifficileRefuseBombeSuicidaire() {
@@ -342,6 +432,9 @@ int main() {
     testIADeplacementContinu();
     testDifficultesIA();
     testIADifficileCollecteBonus();
+    testIARamasseTousLesBonusEtMalus();
+    testIADetourneUnMalus();
+    testIATraverseMalusPourFuirUneBombe();
     testIADifficileRefuseBombeSuicidaire();
     testIADifficileSurvitASaBombe();
     testProfilJoueur();

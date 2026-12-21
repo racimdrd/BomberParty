@@ -243,25 +243,15 @@ void MoteurJeu::gererRamassageBonus() {
     for (int i = 0; i < toutesLesEntites.getTaille(); i++) {
         if (Bonus* b = dynamic_cast<Bonus*>(toutesLesEntites.getElement(i))) {
             if (b->estDetruit()) continue;
-            
-            JoueurHumain* joueurs[2] = {joueurPrincipal, joueurSecondaire};
-            for (JoueurHumain* j : joueurs) {
-                if (j && !j->estDetruit() && j->getHitbox().intersecte(b->getHitbox())) {
-                    j->appliquerBonus(b->getType()); 
+
+            for (int j = 0; j < toutesLesEntites.getTaille(); j++) {
+                Entite* entite = toutesLesEntites.getElement(j);
+                Personnage* personnage = dynamic_cast<Personnage*>(entite);
+                if (personnage && !personnage->estDetruit()
+                    && personnage->getHitbox().intersecte(b->getHitbox())) {
+                    personnage->appliquerBonus(b->getType());
                     b->detruire();
-                    break; 
-                }
-            }
-            if (!b->estDetruit()) {
-                if (b->getType() > 4) continue;
-                for (int j = 0; j < toutesLesEntites.getTaille(); j++) {
-                    if (IA* ia = dynamic_cast<IA*>(toutesLesEntites.getElement(j))) {
-                        if (!ia->estDetruit() && ia->getHitbox().intersecte(b->getHitbox())) {
-                            ia->appliquerBonus(b->getType());
-                            b->detruire();
-                            break;
-                        }
-                    }
+                    break;
                 }
             }
         }
