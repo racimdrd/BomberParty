@@ -1,5 +1,7 @@
 # Bomberparty
 
+[![Build and test](https://github.com/racimdrd/BomberParty/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/racimdrd/BomberParty/actions/workflows/ci.yml)
+
 Bomberparty est un jeu d'arène local en C++17 et SDL2. Choisissez un thème et une carte, puis affrontez une à trois IA ou jouez en local à deux. Le jeu propose une vue graphique SDL et une version jouable dans le terminal.
 
 ## Captures
